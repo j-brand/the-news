@@ -25,6 +25,36 @@ services:
             - pgsql
             - redis
             - mailpit
+    horizon:
+        image: 'sail-8.4/app'
+        command: ['php', 'artisan', 'horizon']
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            - laravel.test
+            - pgsql
+            - redis
+        restart: unless-stopped
+    scheduler:
+        image: 'sail-8.4/app'
+        command: ['php', 'artisan', 'schedule:work']
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            - laravel.test
+            - pgsql
+            - redis
+        restart: unless-stopped
     pgsql:
         image: 'postgres:18-alpine'
         ports:
