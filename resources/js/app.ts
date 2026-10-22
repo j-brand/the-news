@@ -26,10 +26,9 @@ void createInertiaApp({
             lang: 'de',
             fallbackLang: 'de',
             resolve: (lang: string) => {
-                const langs = import.meta.glob<{ default: Record<string, string> }>(
-                    '../../lang/*.json',
-                    { eager: true },
-                );
+                const langs = import.meta.glob<{
+                    default: Record<string, string>;
+                }>('../../lang/*.json', { eager: true });
 
                 return langs[`../../lang/${lang}.json`].default;
             },
