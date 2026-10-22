@@ -18,7 +18,9 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 - Alles über Sail: `vendor/bin/sail artisan …`, `vendor/bin/sail pnpm …`. Lokal ist kein PHP installiert.
 - Paketmanager fürs Frontend ist pnpm.
 - Vor dem Commit: `vendor/bin/sail composer test` (Pint, PHPStan, Pest).
-- Ausgehende HTTP-Requests auf benutzergesteuerte URLs immer über den zentralen `SafeHttpClient` (SSRF-Schutz).
+- Ausgehende HTTP-Requests auf benutzergesteuerte URLs immer über den zentralen `SafeHttpClient` (SSRF-Schutz). Dort nie die Guzzle-Option `stream` setzen: Der Stream-Handler verwirft das IP-Pinning per `CURLOPT_RESOLVE`, und `Http::fake()` verdeckt das in Tests.
+- Neue Übersetzungs-Keys (englisch) in `lang/de.json` eintragen; `tests/Feature/TranslationsTest.php` schlägt sonst fehl.
+- Tests: Feature-Tests blockieren echte HTTP-Requests (`Http::preventStrayRequests`) und lösen jeden Host auf eine öffentliche IP auf (`Tests\Support\StaticHostResolver`). Fixtures liegen in `tests/Fixtures`; Inhalt per `fixtureBody('feeds/rss2.xml')` (Pests `fixture()` liefert nur den Pfad).
 
 ## Lokale Ports (Sail)
 
