@@ -1,0 +1,102 @@
+<?php
+
+use App\Filament\Resources\Folders\Pages\ListFolders;
+use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
+use App\Jobs\FetchFeedJob;
+use App\Models\Folder;
+use App\Models\Subscription;
+use App\Models\User;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    Queue::fake();
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
+});
+
+test('users only see their own subscriptions', function () {
+    $mine = Subscription::factory()->create(['user_id' => $this->user->id]);
+    $foreign = Subscription::factory()->create();
+
+    Livewire::test(ListSubscriptions::class)
+        ->assertCanSeeTableRecords([$mine])
+        ->assertCanNotSeeTableRecords([$foreign]);
+});
+
+test('users only see their own folders and new folders belong to them', function () {
+    $foreign = Folder::factory()->create();
+
+    Livewire::test(ListFolders::class)
+        ->assertCanNotSeeTableRecords([$foreign])
+        ->callAction('create', data: ['name' => 'Technik'])
+        ->assertHasNoFormErrors();
+
+    expect(Folder::where('name', 'Technik')->first()?->user_id)->toBe($this->user->id);
+});
+
+test('the add feed wizard discovers and subscribes', function () {
+    Http::fake([
+        'https://blog.example.com/' => Http::response(fixtureBody('html/blog.html')),
+    ]);
+    $folder = Folder::factory()->create(['user_id' => $this->user->id]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->mountAction('addFeed')
+        ->fillForm(['input' => 'https://blog.example.com/'])
+        ->goToNextWizardStep()
+        ->assertHasNoFormErrors()
+        ->assertSchemaStateSet(['feed_url' => 'https://blog.example.com/feed.xml'])
+        ->fillForm(['folder_id' => $folder->id, 'title_override' => 'Mein Blog'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    $subscription = $this->user->subscriptions()->with('feed')->sole();
+    expect($subscription->feed->url)->toBe('https://blog.example.com/feed.xml')
+        ->and($subscription->folder_id)->toBe($folder->id)
+        ->and($subscription->title_override)->toBe('Mein Blog');
+    Queue::assertPushed(FetchFeedJob::class);
+});
+
+test('the wizard stays on the first step when nothing is found', function () {
+    Http::fake(['*' => Http::response('<html><body>nichts</body></html>')]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->mountAction('addFeed')
+        ->fillForm(['input' => 'https://empty.example.com/'])
+        ->goToNextWizardStep()
+        ->assertNotified(__('No feed found.'));
+
+    expect($this->user->subscriptions()->count())->toBe(0);
+});
+
+test('a folder of another user cannot be assigned', function () {
+    $foreign = Folder::factory()->create();
+    $subscription = Subscription::factory()->create(['user_id' => $this->user->id]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->callAction(TestAction::make('edit')->table($subscription), data: ['folder_id' => $foreign->id])
+        ->assertHasFormErrors(['folder_id']);
+});
+
+test('opml can be imported from an upload', function () {
+    $file = UploadedFile::fake()->createWithContent('feeds.opml', fixtureBody('opml/subscriptions.opml'));
+
+    Livewire::test(ListSubscriptions::class)
+        ->callAction('importOpml', data: ['file' => $file])
+        ->assertNotified(__('Import finished.'));
+
+    expect($this->user->subscriptions()->count())->toBe(3);
+});
+
+test('fetch now queues a job', function () {
+    $subscription = Subscription::factory()->create(['user_id' => $this->user->id]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->callAction(TestAction::make('fetchNow')->table($subscription));
+
+    Queue::assertPushed(FetchFeedJob::class, fn ($job) => $job->feedId === $subscription->feed_id);
+});

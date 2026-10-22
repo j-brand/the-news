@@ -2,7 +2,9 @@
 
 namespace App\Enums;
 
-enum FeedType: string
+use Filament\Support\Contracts\HasLabel;
+
+enum FeedType: string implements HasLabel
 {
     case Rss = 'rss';
     case YouTube = 'youtube';
@@ -10,7 +12,7 @@ enum FeedType: string
     case Bluesky = 'bluesky';
     case Scraper = 'scraper';
 
-    public function label(): string
+    public function getLabel(): string
     {
         return match ($this) {
             self::Rss => 'RSS/Atom',
