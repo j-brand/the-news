@@ -1,5 +1,7 @@
 {
-    "agents": ["claude_code"],
+    "agents": [
+        "claude_code"
+    ],
     "cloud": false,
     "guidelines": true,
     "mcp": true,
@@ -10,7 +12,6 @@
         "fortify-development",
         "laravel-best-practices",
         "testing-best-practices",
-        "configuring-horizon",
         "wayfinder-development",
         "inertia-vue-development",
         "tailwindcss-development"

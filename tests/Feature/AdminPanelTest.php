@@ -17,15 +17,3 @@ test('unverified users cannot open the admin panel', function () {
         ->get('/admin')
         ->assertForbidden();
 });
-
-test('horizon is restricted to admins', function () {
-    $this->app->detectEnvironment(fn () => 'production');
-
-    $this->actingAs(User::factory()->create())
-        ->get('/horizon')
-        ->assertForbidden();
-
-    $this->actingAs(User::factory()->admin()->create())
-        ->get('/horizon')
-        ->assertOk();
-});

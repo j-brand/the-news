@@ -23,11 +23,10 @@ services:
             - sail
         depends_on:
             - pgsql
-            - redis
             - mailpit
-    horizon:
+    queue:
         image: 'sail-8.4/app'
-        command: ['php', 'artisan', 'horizon']
+        command: ['php', 'artisan', 'queue:work', '--queue=fetch,notifications,fulltext,default', '--sleep=3', '--max-time=3600']
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
@@ -38,7 +37,6 @@ services:
         depends_on:
             - laravel.test
             - pgsql
-            - redis
         restart: unless-stopped
     scheduler:
         image: 'sail-8.4/app'
@@ -53,7 +51,6 @@ services:
         depends_on:
             - laravel.test
             - pgsql
-            - redis
         restart: unless-stopped
     pgsql:
         image: 'postgres:18-alpine'
@@ -80,21 +77,6 @@ services:
                 - '${DB_USERNAME}'
             retries: 3
             timeout: 5s
-    redis:
-        image: 'redis:alpine'
-        ports:
-            - '${FORWARD_REDIS_PORT:-6379}:6379'
-        volumes:
-            - 'sail-redis:/data'
-        networks:
-            - sail
-        healthcheck:
-            test:
-                - CMD
-                - redis-cli
-                - ping
-            retries: 3
-            timeout: 5s
     mailpit:
         image: 'axllent/mailpit:latest'
         ports:
@@ -107,6 +89,4 @@ networks:
         driver: bridge
 volumes:
     sail-pgsql:
-        driver: local
-    sail-redis:
         driver: local

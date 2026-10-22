@@ -59,7 +59,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
 
     /**
      * Every verified user manages their own subscriptions in the admin panel;
-     * global areas (Horizon, health of all feeds) are additionally gated by `is_admin`.
+     * global areas (e.g. health of all feeds) are additionally gated by `is_admin`.
      */
     public function canAccessPanel(Panel $panel): bool
     {

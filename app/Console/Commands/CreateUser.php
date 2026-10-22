@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 use function Laravel\Prompts\password;
 use function Laravel\Prompts\text;
 
-#[Signature('app:create-user {--name=} {--email=} {--admin : Grant access to Horizon and global admin areas}')]
+#[Signature('app:create-user {--name=} {--email=} {--admin : Grant access to global admin areas}')]
 #[Description('Benutzer anlegen (die öffentliche Registrierung ist deaktiviert)')]
 class CreateUser extends Command
 {
