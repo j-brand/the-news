@@ -73,3 +73,8 @@ test('it enforces the size limit', function () {
 
     client()->get('https://big.example.com/feed', maxBytes: 1024);
 })->throws(HttpFetchException::class, 'exceeds');
+
+test('it never streams so ip pinning via curl stays effective', function () {
+    // Regression: Guzzle's stream handler rejects the CURLOPT_RESOLVE pin.
+    expect(file_get_contents(app_path('Services/Http/SafeHttpClient.php')))->not->toContain("'stream' => true");
+});

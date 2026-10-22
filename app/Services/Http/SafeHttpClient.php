@@ -3,9 +3,11 @@
 namespace App\Services\Http;
 
 use App\Support\Url;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * The only way the app fetches user-supplied URLs (feeds, pages, images).
@@ -31,7 +33,7 @@ class SafeHttpClient
         $redirected = false;
 
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
-            $response = $this->send($url, $headers);
+            $response = $this->send($url, $headers, $maxBytes);
             $status = $response->status();
             $location = $response->header('Location');
 
@@ -46,7 +48,7 @@ class SafeHttpClient
             return new HttpResult(
                 status: $status,
                 headers: $this->flattenHeaders($response),
-                body: $this->readBody($response, $maxBytes, $url),
+                body: $response->body(),
                 url: $url,
                 permanentUrl: $redirected && $allPermanent ? $url : null,
             );
@@ -125,13 +127,13 @@ class SafeHttpClient
     /**
      * @param  array<string, string>  $headers
      */
-    private function send(string $url, array $headers): Response
+    private function send(string $url, array $headers, int $maxBytes): Response
     {
         $target = $this->assertAllowed($url);
         $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
 
         try {
-            return Http::withHeaders([
+            $response = Http::withHeaders([
                 'User-Agent' => (string) config('thenews.http.user_agent'),
                 'Accept-Encoding' => 'gzip, deflate',
                 ...$headers,
@@ -140,37 +142,44 @@ class SafeHttpClient
                 ->timeout((int) config('thenews.http.timeout'))
                 ->withOptions([
                     'allow_redirects' => false,
-                    'stream' => true,
                     'decode_content' => true,
+                    // Pin the vetted IP so a second DNS lookup cannot point elsewhere.
+                    // Requires the cURL handler; never combine with the 'stream' option.
                     'curl' => [CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$ip}"]],
+                    'on_headers' => function (ResponseInterface $response) use ($url, $maxBytes): void {
+                        if ((int) $response->getHeaderLine('Content-Length') > $maxBytes) {
+                            throw self::tooLarge($url, $maxBytes);
+                        }
+                    },
+                    'progress' => function (int $total, int $downloaded) use ($url, $maxBytes): void {
+                        if ($downloaded > $maxBytes) {
+                            throw self::tooLarge($url, $maxBytes);
+                        }
+                    },
                 ])
                 ->get($url);
-        } catch (ConnectionException $e) {
+        } catch (ConnectionException|TransferException $e) {
+            // Our own size-limit exception arrives wrapped by Guzzle.
+            for ($cause = $e->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {
+                if ($cause instanceof HttpFetchException) {
+                    throw $cause;
+                }
+            }
+
             throw new HttpFetchException($e->getMessage(), previous: $e);
         }
+
+        // Fakes and servers without Content-Length bypass the callbacks above.
+        if (strlen($response->body()) > $maxBytes) {
+            throw self::tooLarge($url, $maxBytes);
+        }
+
+        return $response;
     }
 
-    private function readBody(Response $response, int $maxBytes, string $url): string
+    private static function tooLarge(string $url, int $maxBytes): HttpFetchException
     {
-        $declared = (int) $response->header('Content-Length');
-        if ($declared > $maxBytes) {
-            throw new HttpFetchException("Response from {$url} exceeds {$maxBytes} bytes");
-        }
-
-        $stream = $response->toPsrResponse()->getBody();
-        $body = '';
-
-        while (! $stream->eof()) {
-            $body .= $stream->read(65536);
-
-            if (strlen($body) > $maxBytes) {
-                $stream->close();
-
-                throw new HttpFetchException("Response from {$url} exceeds {$maxBytes} bytes");
-            }
-        }
-
-        return $body;
+        return new HttpFetchException("Response from {$url} exceeds {$maxBytes} bytes");
     }
 
     /**

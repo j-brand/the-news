@@ -143,3 +143,13 @@ test('new subscribers are not given entries twice', function () {
     expect(UserEntry::where('user_id', $other->user_id)->count())->toBe(2)
         ->and(UserEntry::count())->toBe(4);
 });
+
+test('items older than the retention window are skipped', function () {
+    config(['thenews.entries.retention_days' => 2]);
+    $this->travelTo('2026-10-22 12:00:00');
+    Http::fake(['*' => Http::response(fixtureBody('feeds/rss2.xml'))]);
+
+    refresh($this->feed);
+
+    expect(Entry::pluck('guid')->all())->toBe(['post-2']);
+});

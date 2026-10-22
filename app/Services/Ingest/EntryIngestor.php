@@ -146,6 +146,10 @@ class EntryIngestor
         $maxPlain = (int) config('thenews.entries.max_plain_length');
         $summaryLength = (int) config('thenews.entries.summary_length');
 
+        // Items older than the retention window would be purged right away anyway;
+        // this keeps a first fetch of a full-archive feed small.
+        $oldest = $now->subDays((int) config('thenews.entries.retention_days'));
+
         $rows = collect();
 
         foreach ($items as $item) {
@@ -169,6 +173,10 @@ class EntryIngestor
             $published = $item->publishedAt;
             if ($published === null || $published->greaterThan($now->addHour())) {
                 $published = $now;
+            }
+
+            if ($published->lessThan($oldest)) {
+                continue;
             }
 
             $rows->put($guidHash, [
