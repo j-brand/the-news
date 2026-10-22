@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\FeedHealth;
+use App\Enums\FeedType;
+use App\Support\Url;
+use Database\Factories\FeedFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * A source that is fetched once for all subscribers.
+ *
+ * @property int $id
+ * @property FeedType $type
+ * @property string $url
+ * @property string $url_hash
+ * @property string|null $site_url
+ * @property string|null $title
+ * @property string|null $description
+ * @property string|null $icon_url
+ * @property array<string, mixed> $source_config
+ * @property string|null $etag
+ * @property string|null $last_modified
+ * @property Carbon|null $last_fetched_at
+ * @property Carbon|null $last_success_at
+ * @property Carbon|null $next_check_at
+ * @property int $check_interval_min
+ * @property int|null $min_interval_min
+ * @property int $consecutive_failures
+ * @property FeedHealth $health
+ * @property string|null $last_error
+ * @property int|null $last_http_status
+ * @property string $entries_per_day
+ * @property Carbon|null $disabled_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['type', 'url', 'site_url', 'title', 'description', 'icon_url', 'source_config'])]
+class Feed extends Model
+{
+    /** @use HasFactory<FeedFactory> */
+    use HasFactory;
+
+    protected $attributes = [
+        'type' => 'rss',
+        'source_config' => '{}',
+        'health' => 'ok',
+        'check_interval_min' => 60,
+        'consecutive_failures' => 0,
+    ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Feed $feed): void {
+            if (! $feed->exists || $feed->isDirty(['url', 'source_config'])) {
+                $feed->url_hash = self::hashFor($feed->url, $feed->source_config);
+            }
+        });
+    }
+
+    /**
+     * Identity of a feed: normalised URL, plus the selector config for scraper
+     * feeds (two different scrapers of the same page are different feeds).
+     *
+     * @param  array<string, mixed>  $sourceConfig
+     */
+    public static function hashFor(string $url, array $sourceConfig = []): string
+    {
+        $key = Url::normalize($url);
+
+        if ($sourceConfig !== []) {
+            ksort($sourceConfig);
+            $key .= '|'.json_encode($sourceConfig);
+        }
+
+        return hash('sha256', $key);
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'type' => FeedType::class,
+            'health' => FeedHealth::class,
+            'source_config' => 'array',
+            'last_fetched_at' => 'datetime',
+            'last_success_at' => 'datetime',
+            'next_check_at' => 'datetime',
+            'disabled_at' => 'datetime',
+            'entries_per_day' => 'decimal:2',
+        ];
+    }
+
+    /**
+     * @return HasMany<Subscription, $this>
+     */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    /**
+     * @return HasMany<Entry, $this>
+     */
+    public function entries(): HasMany
+    {
+        return $this->hasMany(Entry::class);
+    }
+
+    /**
+     * @return HasMany<FeedFetchLog, $this>
+     */
+    public function fetchLogs(): HasMany
+    {
+        return $this->hasMany(FeedFetchLog::class);
+    }
+
+    /**
+     * Feeds that should be fetched now: enabled, due, and with at least one subscriber.
+     *
+     * @param  Builder<Feed>  $query
+     */
+    public function scopeDue(Builder $query): void
+    {
+        $query->whereNull('disabled_at')
+            ->where(fn (Builder $q) => $q->whereNull('next_check_at')->orWhere('next_check_at', '<=', now()))
+            ->whereHas('subscriptions');
+    }
+
+    public function displayTitle(): string
+    {
+        return $this->title ?: (parse_url($this->url, PHP_URL_HOST) ?: $this->url);
+    }
+}

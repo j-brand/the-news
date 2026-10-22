@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Beispiel-Blog</title>
+    <link>https://blog.example.com/</link>
+    <description>Neuigkeiten &amp; Gedanken</description>
+    <ttl>30</ttl>
+    <item>
+      <title>Zweiter Artikel über Häuser</title>
+      <link>/2026/10/zweiter-artikel</link>
+      <guid isPermaLink="false">post-2</guid>
+      <pubDate>Wed, 21 Oct 2026 08:30:00 +0200</pubDate>
+      <dc:creator>Erika Mustermann</dc:creator>
+      <category>Bauen</category>
+      <description>Kurzfassung des zweiten Artikels.</description>
+      <content:encoded><![CDATA[<p>Der <strong>volle</strong> Text mit <a href="/link">relativem Link</a>.</p><img src="/img/haus.jpg" alt="Haus"><script>alert(1)</script>]]></content:encoded>
+      <media:thumbnail url="https://blog.example.com/thumbs/2.jpg" />
+    </item>
+    <item>
+      <title>Erster Artikel</title>
+      <link>https://blog.example.com/2026/10/erster-artikel</link>
+      <guid>https://blog.example.com/?p=1</guid>
+      <pubDate>Tue, 20 Oct 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Nur eine Beschreibung.</p>]]></description>
+      <enclosure url="https://blog.example.com/podcast/1.mp3" length="123456" type="audio/mpeg" />
+    </item>
+  </channel>
+</rss>

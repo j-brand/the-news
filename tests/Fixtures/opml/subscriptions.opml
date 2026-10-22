@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head><title>Export</title></head>
+  <body>
+    <outline text="Ohne Ordner" title="Ohne Ordner" type="rss" xmlUrl="https://solo.example.com/feed.xml" htmlUrl="https://solo.example.com/"/>
+    <outline text="Technik" title="Technik">
+      <outline text="Heise" title="Heise" type="rss" xmlUrl="https://www.heise.de/rss/heise-atom.xml"/>
+      <outline text="Unterordner">
+        <outline text="Golem" type="rss" xmlUrl="https://rss.golem.de/rss.php?feed=ATOM1.0"/>
+      </outline>
+    </outline>
+    <outline text="Kaputt" type="rss" xmlUrl="javascript:alert(1)"/>
+  </body>
+</opml>

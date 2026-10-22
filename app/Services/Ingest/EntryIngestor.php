@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Services\Ingest;
+
+use App\Models\Entry;
+use App\Models\Feed;
+use App\Models\Subscription;
+use App\Services\Content\ContentSanitizer;
+use App\Services\Feeds\Parsing\ParsedFeed;
+use App\Services\Feeds\Parsing\ParsedItem;
+use App\Support\Url;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Stores parsed items as global entries and delivers new ones to every subscriber.
+ *
+ * Existing entries whose content changed are updated in place without touching
+ * read state; subscribers' rows get a new content revision so offline clients re-pull.
+ */
+class EntryIngestor
+{
+    public function __construct(private readonly ContentSanitizer $sanitizer) {}
+
+    public function ingest(Feed $feed, ParsedFeed $parsed): IngestResult
+    {
+        $rows = $this->normalize($feed, $parsed->items);
+
+        if ($rows->isEmpty()) {
+            return new IngestResult;
+        }
+
+        return DB::transaction(function () use ($feed, $rows) {
+            /** @var Collection<string, Entry> $existing */
+            $existing = Entry::query()
+                ->where('feed_id', $feed->id)
+                ->whereIn('guid_hash', $rows->keys())
+                ->get(['id', 'guid_hash', 'content_hash'])
+                ->keyBy('guid_hash');
+
+            $updated = 0;
+            $created = [];
+
+            // Oldest first, so ids grow with publish time.
+            foreach ($rows->sortBy('published_at') as $guidHash => $row) {
+                $entry = $existing->get($guidHash);
+
+                if ($entry === null) {
+                    $created[] = Entry::create($row);
+                } elseif ($entry->content_hash !== $row['content_hash']) {
+                    $this->updateContent($entry, $row);
+                    $updated++;
+                }
+            }
+
+            $this->deliver($feed, $created);
+
+            return new IngestResult(array_map(fn (Entry $e) => $e->id, $created), $updated);
+        });
+    }
+
+    /**
+     * Give a (new) subscriber the most recent entries of an already known feed.
+     */
+    public function backfill(Subscription $subscription, int $limit): int
+    {
+        $entries = Entry::query()
+            ->where('feed_id', $subscription->feed_id)
+            ->latest('published_at')
+            ->limit($limit)
+            ->get(['id', 'feed_id', 'published_at']);
+
+        $this->insertUserEntries($entries, collect([$subscription->user_id]));
+
+        return $entries->count();
+    }
+
+    /**
+     * @param  list<Entry>  $entries
+     */
+    private function deliver(Feed $feed, array $entries): void
+    {
+        if ($entries === []) {
+            return;
+        }
+
+        $userIds = Subscription::query()->where('feed_id', $feed->id)->pluck('user_id');
+
+        $this->insertUserEntries(collect($entries), $userIds);
+    }
+
+    /**
+     * @param  Collection<int, Entry>  $entries
+     * @param  Collection<int, int>  $userIds
+     */
+    private function insertUserEntries(Collection $entries, Collection $userIds): void
+    {
+        $rows = [];
+
+        foreach ($userIds as $userId) {
+            foreach ($entries as $entry) {
+                $rows[] = [
+                    'user_id' => $userId,
+                    'entry_id' => $entry->id,
+                    'feed_id' => $entry->feed_id,
+                    'published_at' => $entry->published_at,
+                ];
+            }
+        }
+
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('user_entries')->insertOrIgnore($chunk);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function updateContent(Entry $entry, array $row): void
+    {
+        $entry->fill([
+            'title' => $row['title'],
+            'title_norm_hash' => $row['title_norm_hash'],
+            'author' => $row['author'],
+            'content_html' => $row['content_html'],
+            'content_plain' => $row['content_plain'],
+            'summary' => $row['summary'],
+            'thumbnail_url' => $row['thumbnail_url'],
+            'media' => $row['media'],
+            'source_updated_at' => $row['source_updated_at'],
+            'content_hash' => $row['content_hash'],
+        ])->save();
+
+        DB::table('user_entries')->where('entry_id', $entry->id)->increment('content_rev');
+    }
+
+    /**
+     * @param  list<ParsedItem>  $items
+     * @return Collection<string, array<string, mixed>> keyed by guid hash
+     */
+    private function normalize(Feed $feed, array $items): Collection
+    {
+        $now = CarbonImmutable::now();
+        $maxPlain = (int) config('thenews.entries.max_plain_length');
+        $summaryLength = (int) config('thenews.entries.summary_length');
+
+        $rows = collect();
+
+        foreach ($items as $item) {
+            $url = $item->url !== null && Url::isHttp($item->url) ? $item->url : null;
+            $base = $url ?? $feed->site_url ?? $feed->url;
+
+            $contentHtml = $this->sanitizer->sanitize($item->contentHtml ?? $item->summaryHtml, $base);
+            $plain = $this->sanitizer->toPlainText($contentHtml, $maxPlain);
+            $summarySource = $item->summaryHtml !== null && $item->contentHtml !== null
+                ? $this->sanitizer->toPlainText($item->summaryHtml)
+                : $plain;
+
+            $title = $item->title ?? Str::limit($plain, 80) ?: null;
+            $guid = $item->guid ?? $url ?? hash('sha256', ($title ?? '').$plain);
+            $guidHash = hash('sha256', $guid);
+
+            if ($rows->has($guidHash) || ($title === null && $plain === '' && $url === null)) {
+                continue;
+            }
+
+            $published = $item->publishedAt;
+            if ($published === null || $published->greaterThan($now->addHour())) {
+                $published = $now;
+            }
+
+            $rows->put($guidHash, [
+                'feed_id' => $feed->id,
+                'guid' => $guid,
+                'guid_hash' => $guidHash,
+                'url' => $url,
+                'url_hash' => $url !== null ? hash('sha256', Url::normalize($url)) : null,
+                'title' => $title,
+                'title_norm_hash' => $title !== null ? self::titleHash($title) : null,
+                'author' => $item->author !== null ? Str::limit($item->author, 250, '') : null,
+                'content_html' => $contentHtml,
+                'content_plain' => $plain === '' ? null : $plain,
+                'summary' => Str::limit($summarySource, $summaryLength) ?: null,
+                'thumbnail_url' => $item->thumbnailUrl ?? $this->sanitizer->firstImage($contentHtml),
+                'media' => $item->media,
+                'published_at' => $published,
+                'source_updated_at' => $item->updatedAt,
+                'content_hash' => hash('sha256', ($title ?? '')."\0".($contentHtml ?? '')),
+            ]);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Case/punctuation-insensitive hash for "same headline" duplicate detection.
+     */
+    public static function titleHash(string $title): string
+    {
+        $normalized = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(Str::ascii($title)));
+
+        return hash('sha256', $normalized);
+    }
+}

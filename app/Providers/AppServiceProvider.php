@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Services\Feeds\Parsing\FeedIoParser;
+use App\Services\Feeds\Parsing\FeedParser;
+use App\Services\Http\DnsHostResolver;
+use App\Services\Http\HostResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +19,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(HostResolver::class, DnsHostResolver::class);
+        $this->app->bind(FeedParser::class, FeedIoParser::class);
     }
 
     /**

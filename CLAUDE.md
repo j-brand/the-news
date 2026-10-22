@@ -5,6 +5,7 @@
 Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutzer, aber alle Daten hängen an `user_id`.
 
 ## Architektur
+
 - `/` und `/r/*`: Reader-SPA (Vue 3, vue-router, Pinia, Dexie/IndexedDB) als offlinefähige PWA mit eigenem Vite-Entry. Bewusst **kein** Inertia.
 - Login, 2FA, Passkeys, Profil: Inertia-Seiten aus dem Vue Starter Kit (Fortify).
 - `/admin`: Filament 5 für die Verwaltung (Feeds, Ordner, Regeln, Einstellungen). Gleicher `web`-Guard; der Filament-Login leitet auf `/login` um.
@@ -12,6 +13,7 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 - PostgreSQL (FTS über tsvector + `unaccent`), Redis, Horizon. Feed-Abruf über Queue-Jobs, die der Scheduler anstößt.
 
 ## Konventionen
+
 - UI-Texte nur auf Deutsch, immer über `__()` bzw. `lang/de.json`.
 - Alles über Sail: `vendor/bin/sail artisan …`, `vendor/bin/sail pnpm …`. Lokal ist kein PHP installiert.
 - Paketmanager fürs Frontend ist pnpm.
@@ -19,6 +21,7 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 - Ausgehende HTTP-Requests auf benutzergesteuerte URLs immer über den zentralen `SafeHttpClient` (SSRF-Schutz).
 
 ## Lokale Ports (Sail)
+
 App: http://localhost:8100 · Vite: 5174 · Postgres: 5433 · Redis: 6380 · Mailpit: http://localhost:8026
 
 ===
@@ -33,6 +36,7 @@ App: http://localhost:8100 · Vite: 5174 · Postgres: 5433 · Redis: 6380 · Mai
 This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
+
 - PHP packages: run `vendor/bin/sail composer show --direct` to list direct dependencies with versions, or `vendor/bin/sail composer show <vendor/package>` for a single package.
 - JS packages: check `package.json` for the installed versions.
 
@@ -103,7 +107,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 - Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
 - Always use single quotes to prevent shell expansion: `vendor/bin/sail artisan tinker --execute 'Your::code();'`
-  - Double quotes for PHP strings inside: `vendor/bin/sail artisan tinker --execute 'User::where("active", true)->count();'`
+    - Double quotes for PHP strings inside: `vendor/bin/sail artisan tinker --execute 'User::where("active", true)->count();'`
 
 === php rules ===
 
@@ -135,6 +139,16 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
     - Execute Node commands: `vendor/bin/sail pnpm run dev`
     - Execute PHP scripts: `vendor/bin/sail php [script]`
 - View all available Sail commands by running `vendor/bin/sail` without arguments.
+
+=== tests rules ===
+
+# Test Enforcement
+
+- Add or update tests for behavior and logic changes when a test provides meaningful regression coverage.
+- Pure copy, styling, and layout-only changes do not require new or updated tests.
+- When test coverage applies, run the affected tests and ensure they pass.
+- Test the changed behavior and its important failure modes, but do not add tests beyond them.
+- Read the `testing-best-practices` skill before writing tests.
 
 === inertia-laravel/core rules ===
 
@@ -219,6 +233,7 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 # Inertia + Vue
 
 Vue components must have a single root element.
+
 - IMPORTANT: Activate `inertia-vue-development` when working with Inertia Vue client-side patterns.
 
 </laravel-boost-guidelines>

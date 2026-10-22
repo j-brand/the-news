@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Services\Http;
+
+use App\Support\Url;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * The only way the app fetches user-supplied URLs (feeds, pages, images).
+ *
+ * Guards against SSRF: only http(s), every hop's host must resolve to public
+ * addresses, the resolved IP is pinned for the connection (no DNS rebinding),
+ * redirects are followed manually and re-checked, and bodies are size-capped.
+ */
+class SafeHttpClient
+{
+    public function __construct(private readonly HostResolver $resolver) {}
+
+    /**
+     * @param  array<string, string>  $headers
+     *
+     * @throws HttpFetchException
+     */
+    public function get(string $url, array $headers = [], ?int $maxBytes = null): HttpResult
+    {
+        $maxBytes ??= (int) config('thenews.http.max_bytes');
+        $maxRedirects = (int) config('thenews.http.max_redirects');
+        $allPermanent = true;
+        $redirected = false;
+
+        for ($hop = 0; $hop <= $maxRedirects; $hop++) {
+            $response = $this->send($url, $headers);
+            $status = $response->status();
+            $location = $response->header('Location');
+
+            if ($status >= 300 && $status < 400 && $location !== '') {
+                $redirected = true;
+                $allPermanent = $allPermanent && in_array($status, [301, 308], true);
+                $url = Url::resolve($location, $url);
+
+                continue;
+            }
+
+            return new HttpResult(
+                status: $status,
+                headers: $this->flattenHeaders($response),
+                body: $this->readBody($response, $maxBytes, $url),
+                url: $url,
+                permanentUrl: $redirected && $allPermanent ? $url : null,
+            );
+        }
+
+        throw new HttpFetchException("Too many redirects for {$url}");
+    }
+
+    /**
+     * Throws when the URL may not be fetched (scheme, private host, unresolvable).
+     *
+     * @return array{host: string, port: int, ip: string}
+     *
+     * @throws HttpFetchException
+     */
+    public function assertAllowed(string $url): array
+    {
+        if (! Url::isHttp($url)) {
+            throw HttpFetchException::blocked($url, 'only http and https are allowed');
+        }
+
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $explicitPort = parse_url($url, PHP_URL_PORT);
+        $port = is_int($explicitPort) ? $explicitPort : ($scheme === 'https' ? 443 : 80);
+
+        $ips = $this->resolver->resolve($host);
+
+        if ($ips === []) {
+            throw new HttpFetchException("Could not resolve host {$host}");
+        }
+
+        if (! config('thenews.http.allow_private_hosts')) {
+            foreach ($ips as $ip) {
+                if (! self::isPublicIp($ip)) {
+                    throw HttpFetchException::blocked($url, "{$host} resolves to non-public address {$ip}");
+                }
+            }
+        }
+
+        return ['host' => trim($host, '[]'), 'port' => $port, 'ip' => $ips[0]];
+    }
+
+    public static function isPublicIp(string $ip): bool
+    {
+        return filter_var(
+            $ip,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
+        ) !== false && ! self::isSpecialPurpose($ip);
+    }
+
+    /**
+     * Ranges PHP's flags miss: CGNAT, IPv4-mapped/NAT64 IPv6, unique-local/link-local IPv6.
+     */
+    private static function isSpecialPurpose(string $ip): bool
+    {
+        if (str_contains($ip, ':')) {
+            $ip = strtolower($ip);
+
+            if (str_starts_with($ip, '::ffff:') || str_starts_with($ip, '64:ff9b:')) {
+                $mapped = substr($ip, strrpos($ip, ':') + 1);
+
+                return ! filter_var($mapped, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) || ! self::isPublicIp($mapped);
+            }
+
+            return preg_match('/^(fc|fd|fe[89ab])/', $ip) === 1;
+        }
+
+        $long = ip2long($ip);
+
+        // 100.64.0.0/10 (carrier-grade NAT)
+        return $long !== false && ($long & 0xFFC00000) === (ip2long('100.64.0.0') & 0xFFC00000);
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function send(string $url, array $headers): Response
+    {
+        $target = $this->assertAllowed($url);
+        $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
+
+        try {
+            return Http::withHeaders([
+                'User-Agent' => (string) config('thenews.http.user_agent'),
+                'Accept-Encoding' => 'gzip, deflate',
+                ...$headers,
+            ])
+                ->connectTimeout((int) config('thenews.http.connect_timeout'))
+                ->timeout((int) config('thenews.http.timeout'))
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'stream' => true,
+                    'decode_content' => true,
+                    'curl' => [CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$ip}"]],
+                ])
+                ->get($url);
+        } catch (ConnectionException $e) {
+            throw new HttpFetchException($e->getMessage(), previous: $e);
+        }
+    }
+
+    private function readBody(Response $response, int $maxBytes, string $url): string
+    {
+        $declared = (int) $response->header('Content-Length');
+        if ($declared > $maxBytes) {
+            throw new HttpFetchException("Response from {$url} exceeds {$maxBytes} bytes");
+        }
+
+        $stream = $response->toPsrResponse()->getBody();
+        $body = '';
+
+        while (! $stream->eof()) {
+            $body .= $stream->read(65536);
+
+            if (strlen($body) > $maxBytes) {
+                $stream->close();
+
+                throw new HttpFetchException("Response from {$url} exceeds {$maxBytes} bytes");
+            }
+        }
+
+        return $body;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function flattenHeaders(Response $response): array
+    {
+        $headers = [];
+
+        foreach ($response->headers() as $name => $values) {
+            $headers[strtolower($name)] = (string) ($values[0] ?? '');
+        }
+
+        return $headers;
+    }
+}

@@ -1,6 +1,9 @@
 <?php
 
+use App\Services\Http\HostResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\StaticHostResolver;
 use Tests\TestCase;
 
 /*
@@ -16,22 +19,12 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        // Never hit the network; pretend every host resolves to a public address.
+        Http::preventStrayRequests();
+        $this->app->instance(HostResolver::class, new StaticHostResolver);
+    })
     ->in('Feature');
-
-/*
-|--------------------------------------------------------------------------
-| Expectations
-|--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
-*/
-
-expect()->extend('toBeOne', function () {
-    return $this->toBe(1);
-});
 
 /*
 |--------------------------------------------------------------------------
@@ -44,7 +37,7 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+function fixtureBody(string $path): string
 {
-    // ..
+    return (string) file_get_contents(fixture($path));
 }
