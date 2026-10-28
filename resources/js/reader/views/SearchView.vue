@@ -7,9 +7,11 @@ import { useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { ApiError, saveSearch } from '../api/client';
+import type { SearchFilters } from '../api/types';
 import EntryList from '../components/EntryList.vue';
 import SplitLayout from '../components/SplitLayout.vue';
 import { useEntriesStore } from '../stores/entries';
+import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
 
@@ -19,21 +21,68 @@ const entries = useEntriesStore();
 const sync = useSyncStore();
 const ui = useUiStore();
 
+const navigation = useNavigationStore();
+
 const query = computed(() =>
     typeof route.query.q === 'string' ? route.query.q.trim() : '',
 );
 const input = ref(query.value);
 const field = ref<HTMLInputElement | null>(null);
 
+/** Filters live in the URL (feed, folder, days), so they survive opening an article. */
+const filters = computed<SearchFilters>(() => {
+    const number = (value: unknown) =>
+        typeof value === 'string' && /^\d+$/.test(value)
+            ? Number(value)
+            : undefined;
+
+    return Object.fromEntries(
+        Object.entries({
+            feed_id: number(route.query.feed),
+            folder_id: number(route.query.folder),
+            max_age_days: number(route.query.days),
+        }).filter(([, value]) => value !== undefined),
+    );
+});
+const where = computed({
+    get: () =>
+        filters.value.feed_id !== undefined
+            ? `feed:${filters.value.feed_id}`
+            : filters.value.folder_id !== undefined
+              ? `folder:${filters.value.folder_id}`
+              : '',
+    set: (value: string) => {
+        const [kind, id] = value.split(':');
+        applyFilters({
+            feed: kind === 'feed' ? id : undefined,
+            folder: kind === 'folder' ? id : undefined,
+        });
+    },
+});
+const days = computed({
+    get: () => String(filters.value.max_age_days ?? ''),
+    set: (value: string) => applyFilters({ days: value || undefined }),
+});
+
+function applyFilters(changes: Record<string, string | undefined>): void {
+    const next = { ...route.query, ...changes };
+    void router.replace({
+        name: 'search',
+        query: Object.fromEntries(
+            Object.entries(next).filter(([, v]) => v !== undefined && v !== ''),
+        ),
+    });
+}
+
 useTitle(computed(() => `${trans('Search')} · the-news`));
 
 watch(
-    query,
-    (q) => {
+    [query, filters],
+    ([q, active]) => {
         input.value = q;
 
         if (q.length >= 2) {
-            void entries.openSearch(q);
+            void entries.openSearch(q, active);
         }
     },
     { immediate: true },
@@ -49,7 +98,7 @@ function submit(): void {
     const q = input.value.trim();
 
     if (q.length >= 2) {
-        void router.replace({ name: 'search', query: { q } });
+        void router.replace({ name: 'search', query: { ...route.query, q } });
         field.value?.blur();
     }
 }
@@ -62,7 +111,7 @@ async function save(): Promise<void> {
     }
 
     try {
-        const saved = await saveSearch(name.trim(), query.value);
+        const saved = await saveSearch(name.trim(), query.value, filters.value);
         await sync.sync();
         toast.success(trans('Search saved.'));
         await router.push({
@@ -112,6 +161,49 @@ async function save(): Promise<void> {
                 <BookmarkPlus />
             </Button>
         </template>
+
+        <div
+            v-if="sync.online"
+            class="flex gap-2 border-b border-border px-3 py-2 text-sm"
+        >
+            <select
+                v-model="where"
+                class="h-8 min-w-0 flex-1 rounded-md border border-input bg-transparent px-2"
+                :aria-label="$t('Search in')"
+            >
+                <option value="">{{ $t('All feeds') }}</option>
+                <optgroup
+                    v-if="navigation.folders.length"
+                    :label="$t('Folders')"
+                >
+                    <option
+                        v-for="folder in navigation.folders"
+                        :key="folder.id"
+                        :value="`folder:${folder.id}`"
+                    >
+                        {{ folder.name }}
+                    </option>
+                </optgroup>
+                <optgroup :label="$t('Feeds')">
+                    <option
+                        v-for="subscription in navigation.subscriptions"
+                        :key="subscription.id"
+                        :value="`feed:${subscription.feed_id}`"
+                    >
+                        {{ subscription.title }}
+                    </option>
+                </optgroup>
+            </select>
+            <select
+                v-model="days"
+                class="h-8 rounded-md border border-input bg-transparent px-2"
+                :aria-label="$t('Time window')"
+            >
+                <option value="">{{ $t('Any time') }}</option>
+                <option value="7">{{ $t('Last 7 days') }}</option>
+                <option value="30">{{ $t('Last 30 days') }}</option>
+            </select>
+        </div>
 
         <p
             v-if="!sync.online"

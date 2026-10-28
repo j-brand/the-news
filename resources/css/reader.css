@@ -175,3 +175,10 @@
 .reader-article .entry-content {
     font-size: var(--entry-font-size);
 }
+
+/* Keyword and search-term highlights (colour set inline); dark text on the light marker. */
+.reader-highlight {
+    border-radius: 0.2em;
+    padding: 0 0.1em;
+    color: #111;
+}

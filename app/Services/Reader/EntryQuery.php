@@ -57,6 +57,11 @@ class EntryQuery
             $query->whereIn('user_entries.entry_id', DB::table('saved_search_entries')
                 ->where('saved_search_id', $search->id)
                 ->select('entry_id'));
+
+            // Matches age out of a time-limited search.
+            if ($search->max_age_days !== null) {
+                $query->where('user_entries.published_at', '>', now()->subDays($search->max_age_days));
+            }
         }
 
         if ($tagId !== null) {

@@ -19,10 +19,13 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $query
  * @property int $position
+ * @property int|null $feed_id
+ * @property int|null $folder_id
+ * @property int|null $max_age_days
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['user_id', 'name', 'query', 'position'])]
+#[Fillable(['user_id', 'name', 'query', 'position', 'feed_id', 'folder_id', 'max_age_days'])]
 class SavedSearch extends Model
 {
     /** @use HasFactory<SavedSearchFactory> */
@@ -35,7 +38,7 @@ class SavedSearch extends Model
     protected static function booted(): void
     {
         static::saved(function (SavedSearch $search): void {
-            if ($search->wasRecentlyCreated || $search->wasChanged('query')) {
+            if ($search->wasRecentlyCreated || $search->wasChanged(['query', 'feed_id', 'folder_id', 'max_age_days'])) {
                 app(SavedSearchMatcher::class)->rebuild($search);
             }
         });

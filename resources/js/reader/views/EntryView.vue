@@ -25,6 +25,7 @@ import ReadingSettings from '../components/ReadingSettings.vue';
 import TagEditor from '../components/TagEditor.vue';
 import { db } from '../db/schema';
 import { displayHtml, readingMinutes } from '../lib/content';
+import { highlightHtml, queryTerms, SEARCH_TERM_COLOR } from '../lib/highlight';
 import { formatLong } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
@@ -100,8 +101,23 @@ async function loadFullText(): Promise<void> {
 const minutes = computed(() =>
     readingMinutes(detail.value?.content_html ?? null),
 );
+/** Keywords from the settings, plus the search terms when opened from a search. */
+const highlightTerms = computed(() => [
+    ...navigation.highlightTerms,
+    ...(typeof route.query.q === 'string'
+        ? queryTerms(route.query.q).map((term) => ({
+              term,
+              color: SEARCH_TERM_COLOR,
+          }))
+        : []),
+]);
 const contentHtml = computed(() =>
-    detail.value?.content_html ? displayHtml(detail.value.content_html) : null,
+    detail.value?.content_html
+        ? highlightHtml(
+              displayHtml(detail.value.content_html),
+              highlightTerms.value,
+          )
+        : null,
 );
 
 watch(

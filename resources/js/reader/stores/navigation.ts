@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { fetchBootstrap } from '../api/client';
 import type { Bootstrap, ListScope, Subscription } from '../api/types';
 import type { FeedContext } from '../db/entries';
+import type { HighlightTerm } from '../lib/highlight';
 import { getMeta, setMeta } from '../db/schema';
 
 /**
@@ -26,6 +27,18 @@ export const useNavigationStore = defineStore('navigation', () => {
                 read_later: 0,
             },
     );
+    /** Keywords to highlight (settings), with their colours. */
+    const highlightTerms = computed<HighlightTerm[]>(() => {
+        const raw = bootstrap.value?.user.settings.highlights;
+
+        return Array.isArray(raw)
+            ? raw.filter(
+                  (item): item is HighlightTerm =>
+                      typeof item?.term === 'string' &&
+                      typeof item?.color === 'string',
+              )
+            : [];
+    });
     const pushPublicKey = computed(
         () => bootstrap.value?.push?.public_key ?? null,
     );
@@ -273,6 +286,7 @@ export const useNavigationStore = defineStore('navigation', () => {
         counts,
         offlineLimits,
         pushPublicKey,
+        highlightTerms,
         load,
         applyBootstrap,
         applyCounts,

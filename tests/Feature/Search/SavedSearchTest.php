@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Feed;
+use App\Models\Folder;
 use App\Models\SavedSearch;
 use App\Models\Subscription;
 use App\Models\User;
@@ -83,4 +84,43 @@ test('a saved search of another user returns 404', function () {
     $this->actingAs(User::factory()->create())
         ->getJson(route('api.v1.entries.index', ['view' => 'all', 'saved_search_id' => SavedSearch::factory()->create()->id]))
         ->assertNotFound();
+});
+
+test('a saved search can be limited to a feed, a folder and a time window', function () {
+    $user = User::factory()->create();
+    $folder = Folder::factory()->for($user)->create();
+    $inFolder = Subscription::factory()->for($user)->create(['folder_id' => $folder->id])->feed;
+    $other = Subscription::factory()->for($user)->create()->feed;
+    $recent = deliver($user, $inFolder, ['title' => 'Wahl in Berlin', 'published_at' => now()->subDays(2)]);
+    deliver($user, $inFolder, ['title' => 'Wahl im Frühjahr', 'published_at' => now()->subDays(40)]);
+    deliver($user, $other, ['title' => 'Wahl woanders', 'published_at' => now()->subDay()]);
+
+    $search = SavedSearch::factory()->for($user)->create(['query' => 'Wahl', 'folder_id' => $folder->id, 'max_age_days' => 30]);
+
+    $this->actingAs($user)
+        ->getJson(route('api.v1.entries.index', ['view' => 'all', 'saved_search_id' => $search->id]))
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $recent->entry_id);
+    $this->getJson(route('api.v1.bootstrap'))->assertJsonPath("counts.saved_searches.{$search->id}", 1);
+});
+
+test('the search can be narrowed to a feed and a time window', function () {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $other = Subscription::factory()->for($user)->create()->feed;
+    $hit = deliver($user, $feed, ['title' => 'Bahnstreik heute', 'published_at' => now()->subDay()]);
+    deliver($user, $feed, ['title' => 'Bahnstreik damals', 'published_at' => now()->subDays(60)]);
+    deliver($user, $other, ['title' => 'Bahnstreik anderswo', 'published_at' => now()->subDay()]);
+
+    $this->actingAs($user)
+        ->getJson(route('api.v1.search', ['q' => 'Bahnstreik', 'feed_id' => $feed->id, 'max_age_days' => 30]))
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $hit->entry_id);
+});
+
+test('a saved search cannot point at a feed the user does not follow', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('api.v1.saved-searches.store'), ['name' => 'X', 'query' => 'wahl', 'feed_id' => Feed::factory()->create()->id])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('feed_id');
 });

@@ -17,7 +17,7 @@ class EntrySearch
     /**
      * @return array{entries: Collection<int, UserEntry>, next_page: int|null}
      */
-    public function search(User $user, string $query, int $page, int $perPage): array
+    public function search(User $user, string $query, int $page, int $perPage, SearchFilters $filters = new SearchFilters): array
     {
         $tsQuery = "websearch_to_tsquery('de_unaccent', ?)";
 
@@ -27,6 +27,16 @@ class EntrySearch
             ->where('user_entries.user_id', $user->id)
             ->where('user_entries.is_hidden', false)
             ->whereRaw("entries.search_vector @@ {$tsQuery}", [$query])
+            ->when($filters->feedId !== null, fn ($q) => $q->where('user_entries.feed_id', $filters->feedId))
+            ->when($filters->folderId !== null, fn ($q) => $q->whereIn(
+                'user_entries.feed_id',
+                $user->subscriptions()->where('folder_id', $filters->folderId)->select('feed_id'),
+            ))
+            ->when($filters->maxAgeDays !== null, fn ($q) => $q->where(
+                'user_entries.published_at',
+                '>',
+                now()->subDays((int) $filters->maxAgeDays),
+            ))
             ->orderByRaw("ts_rank_cd(entries.search_vector, {$tsQuery}) DESC", [$query])
             ->orderByDesc('user_entries.published_at')
             ->orderByDesc('user_entries.entry_id')

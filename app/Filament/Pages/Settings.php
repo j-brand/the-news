@@ -7,6 +7,7 @@ use App\Notifications\TestNotification;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -59,6 +60,7 @@ class Settings extends Page implements HasTable
 
         $this->form->fill([
             'retention_days' => $user->settings['retention_days'] ?? null,
+            'highlights' => $user->settings['highlights'] ?? [],
             'duplicates' => $user->duplicateSettings(),
             'telegram_chat_id' => $user->telegram_chat_id,
         ]);
@@ -79,6 +81,33 @@ class Settings extends Page implements HasTable
                             ->maxValue(3650)
                             ->placeholder((string) config('thenews.entries.retention_days'))
                             ->helperText(__('Can be overridden per feed. Empty uses the default.')),
+                    ]),
+                Section::make(__('Highlights'))
+                    ->description(__('Words that are marked in articles and list titles.'))
+                    ->schema([
+                        Repeater::make('highlights')
+                            ->hiddenLabel()
+                            ->addActionLabel(__('Add word'))
+                            ->columns(2)
+                            ->maxItems(50)
+                            ->schema([
+                                TextInput::make('term')
+                                    ->label(__('Word or phrase'))
+                                    ->required()
+                                    ->minLength(2)
+                                    ->maxLength(60),
+                                Select::make('color')
+                                    ->label(__('Color'))
+                                    ->options([
+                                        '#fde68a' => __('Yellow'),
+                                        '#bbf7d0' => __('Green'),
+                                        '#bfdbfe' => __('Blue'),
+                                        '#fbcfe8' => __('Pink'),
+                                    ])
+                                    ->default('#fde68a')
+                                    ->selectablePlaceholder(false)
+                                    ->required(),
+                            ]),
                     ]),
                 Section::make(__('Duplicates'))
                     ->description(__('Articles that arrive through several feeds are only shown once.'))
@@ -145,6 +174,10 @@ class Settings extends Page implements HasTable
         $user->settings = [
             ...($user->settings ?? []),
             'retention_days' => filled($data['retention_days']) ? (int) $data['retention_days'] : null,
+            'highlights' => array_values(array_map(
+                fn (array $item) => ['term' => trim((string) $item['term']), 'color' => (string) $item['color']],
+                (array) ($data['highlights'] ?? []),
+            )),
             'duplicates' => $data['duplicates'],
         ];
         $user->telegram_chat_id = filled($data['telegram_chat_id']) ? (string) $data['telegram_chat_id'] : null;

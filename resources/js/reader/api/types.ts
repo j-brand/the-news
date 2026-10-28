@@ -22,12 +22,18 @@ export type Subscription = {
     health: 'ok' | 'warning' | 'error' | 'dead';
 };
 
+export type SearchFilters = {
+    feed_id?: number;
+    folder_id?: number;
+    max_age_days?: number;
+};
+
 export type SavedSearch = {
     id: number;
     name: string;
     query: string;
     position: number;
-};
+} & SearchFilters;
 
 export type Tag = {
     /** Negative for tags created offline that the server does not know yet. */

@@ -4,6 +4,11 @@ import { useSwipe } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type { Entry, ViewMode } from '../api/types';
+import {
+    queryTerms,
+    SEARCH_TERM_COLOR,
+    splitHighlights,
+} from '../lib/highlight';
 import { formatRelative } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
@@ -20,6 +25,18 @@ const navigation = useNavigationStore();
 
 const subscription = computed(() =>
     navigation.subscriptionForFeed(props.entry.feed_id),
+);
+/** Keywords from the settings, plus the search terms when listing search results. */
+const titleParts = computed(() =>
+    splitHighlights(props.entry.title ?? '', [
+        ...navigation.highlightTerms,
+        ...(typeof route.query.q === 'string'
+            ? queryTerms(route.query.q).map((term) => ({
+                  term,
+                  color: SEARCH_TERM_COLOR,
+              }))
+            : []),
+    ]),
 );
 const isActive = computed(
     () => Number(route.params.entryId) === props.entry.id,
@@ -152,7 +169,17 @@ function onClick(event: MouseEvent): void {
                                 : 'line-clamp-2',
                         ]"
                     >
-                        {{ entry.title ?? $t('(no title)') }}
+                        <template v-if="entry.title">
+                            <template v-for="(part, i) in titleParts" :key="i">
+                                <mark
+                                    v-if="part.color"
+                                    class="reader-highlight"
+                                    :style="{ backgroundColor: part.color }"
+                                    >{{ part.text }}</mark
+                                ><template v-else>{{ part.text }}</template>
+                            </template>
+                        </template>
+                        <template v-else>{{ $t('(no title)') }}</template>
                     </div>
                     <p
                         v-if="mode !== 'list' && entry.summary"

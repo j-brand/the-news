@@ -2,7 +2,13 @@ import { trans } from 'laravel-vue-i18n';
 import { defineStore } from 'pinia';
 import { ref, toRaw } from 'vue';
 import { fetchEntries, fetchSearch } from '../api/client';
-import type { Entry, EntryField, ListScope, Mutation } from '../api/types';
+import type {
+    Entry,
+    EntryField,
+    ListScope,
+    Mutation,
+    SearchFilters,
+} from '../api/types';
 import { listLocal, matchesScope } from '../db/entries';
 import { db, getMeta } from '../db/schema';
 import { toast } from 'vue-sonner';
@@ -81,6 +87,7 @@ export const useEntriesStore = defineStore('entries', () => {
     const remoteCursor = ref<string | null>(null);
     /** Set while search results are shown instead of a list. */
     const searchQuery = ref<string | null>(null);
+    const searchFilters = ref<SearchFilters>({});
     const searchPage = ref(1);
     const loading = ref(false);
     const finished = ref(false);
@@ -106,13 +113,20 @@ export const useEntriesStore = defineStore('entries', () => {
     }
 
     /** Full-text search results (online only), in relevance order. */
-    async function openSearch(query: string): Promise<void> {
-        if (searchQuery.value === query) {
+    async function openSearch(
+        query: string,
+        filters: SearchFilters = {},
+    ): Promise<void> {
+        if (
+            searchQuery.value === query &&
+            JSON.stringify(searchFilters.value) === JSON.stringify(filters)
+        ) {
             return;
         }
 
         reset();
         searchQuery.value = query;
+        searchFilters.value = filters;
         source.value = 'search';
         await loadMore();
     }
@@ -231,7 +245,11 @@ export const useEntriesStore = defineStore('entries', () => {
             return [];
         }
 
-        const page = await fetchSearch(query, searchPage.value);
+        const page = await fetchSearch(
+            query,
+            searchPage.value,
+            searchFilters.value,
+        );
         searchPage.value++;
         finished.value = page.next_page === null;
 

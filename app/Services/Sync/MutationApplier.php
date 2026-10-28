@@ -3,11 +3,9 @@
 namespace App\Services\Sync;
 
 use App\Enums\EntryView;
-use App\Enums\FeedType;
 use App\Jobs\FetchFullTextJob;
 use App\Models\Entry;
 use App\Models\Feed;
-use App\Models\Subscription;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserEntry;
@@ -202,12 +200,7 @@ class MutationApplier
             return;
         }
 
-        $feedUrl = "the-news:saved:{$user->id}";
-        $feed = Feed::query()->firstOrCreate(
-            ['url_hash' => Feed::hashFor($feedUrl)],
-            ['url' => $feedUrl, 'type' => FeedType::Saved, 'title' => __('Saved links')],
-        );
-        Subscription::query()->firstOrCreate(['user_id' => $user->id, 'feed_id' => $feed->id]);
+        $feed = Feed::savedLinksOf($user);
 
         $title = trim((string) ($mutation['title'] ?? ''));
         $entry = Entry::query()->firstOrCreate(

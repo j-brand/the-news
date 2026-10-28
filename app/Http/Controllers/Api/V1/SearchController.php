@@ -21,7 +21,13 @@ class SearchController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $result = $search->search($user, $request->string('q')->toString(), $request->integer('page', 1), self::PER_PAGE);
+        $result = $search->search(
+            $user,
+            $request->string('q')->toString(),
+            $request->integer('page', 1),
+            self::PER_PAGE,
+            $request->filters(),
+        );
 
         return EntryResource::collection($result['entries'])->additional(['next_page' => $result['next_page']]);
     }

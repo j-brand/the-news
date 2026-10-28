@@ -21,6 +21,9 @@ class SavedSearchStoreRequest extends FormRequest
                 Rule::unique('saved_searches')->where('user_id', $this->user()?->id),
             ],
             'query' => ['required', 'string', 'min:2', 'max:200'],
+            'feed_id' => ['nullable', 'integer', Rule::exists('subscriptions', 'feed_id')->where('user_id', $this->user()?->id)],
+            'folder_id' => ['nullable', 'integer', Rule::exists('folders', 'id')->where('user_id', $this->user()?->id)],
+            'max_age_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
         ];
     }
 }

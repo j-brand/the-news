@@ -108,3 +108,16 @@ test('settings store duplicate detection and the telegram chat id', function () 
     expect($user->duplicateSettings())->toBe(['enabled' => true, 'by_title' => true, 'window_hours' => 24, 'action' => 'mark_read'])
         ->and($user->telegram_chat_id)->toBe('123456789');
 });
+
+test('highlight words are stored with the settings and reach the reader', function () {
+    Livewire::test(Settings::class)
+        ->fillForm([
+            'highlights' => [['term' => 'Datenschutz', 'color' => '#fbcfe8']],
+            'duplicates' => ['enabled' => true, 'by_title' => false, 'window_hours' => 48, 'action' => 'hide'],
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $this->getJson(route('api.v1.bootstrap'))
+        ->assertJsonPath('user.settings.highlights.0.term', 'Datenschutz');
+});

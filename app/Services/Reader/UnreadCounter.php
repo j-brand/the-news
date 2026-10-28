@@ -34,7 +34,10 @@ class UnreadCounter
                 $join->on('user_entries.entry_id', '=', 'saved_search_entries.entry_id')
                     ->on('user_entries.user_id', '=', 'saved_search_entries.user_id');
             })
+            ->join('saved_searches', 'saved_searches.id', '=', 'saved_search_entries.saved_search_id')
             ->where('saved_search_entries.user_id', $user->id)
+            ->where(fn ($q) => $q->whereNull('saved_searches.max_age_days')
+                ->orWhereRaw('user_entries.published_at > now() - make_interval(days => saved_searches.max_age_days)'))
             ->where('user_entries.is_read', false)
             ->where('user_entries.is_hidden', false)
             ->whereIn('user_entries.feed_id', $user->subscriptions()->select('feed_id'))

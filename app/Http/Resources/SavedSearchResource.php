@@ -21,6 +21,9 @@ class SavedSearchResource extends JsonResource
             'name' => $this->name,
             'query' => $this->query,
             'position' => $this->position,
+            'feed_id' => $this->feed_id,
+            'folder_id' => $this->folder_id,
+            'max_age_days' => $this->max_age_days,
         ];
     }
 }

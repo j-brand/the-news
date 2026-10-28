@@ -18,6 +18,7 @@ import type {
     Mutation,
     MutationResult,
     SavedSearch,
+    SearchFilters,
     SearchPage,
     Subscription,
     SyncPage,
@@ -119,17 +120,24 @@ export async function fetchFullText(id: number): Promise<EntryDetail> {
     return response.data;
 }
 
-export function fetchSearch(query: string, page: number): Promise<SearchPage> {
-    return request(SearchController.url({ query: { q: query, page } }));
+export function fetchSearch(
+    query: string,
+    page: number,
+    filters: SearchFilters = {},
+): Promise<SearchPage> {
+    return request(
+        SearchController.url({ query: { q: query, page, ...filters } }),
+    );
 }
 
 export async function saveSearch(
     name: string,
     query: string,
+    filters: SearchFilters = {},
 ): Promise<SavedSearch> {
     const response = await request<{ data: SavedSearch }>(
         SavedSearchController.store.url(),
-        { method: 'POST', body: JSON.stringify({ name, query }) },
+        { method: 'POST', body: JSON.stringify({ name, query, ...filters }) },
     );
 
     return response.data;

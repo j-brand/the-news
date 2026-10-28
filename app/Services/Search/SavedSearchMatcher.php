@@ -12,7 +12,14 @@ use Illuminate\Support\Facades\DB;
  */
 class SavedSearchMatcher
 {
-    private const string MATCHES = "entries.search_vector @@ websearch_to_tsquery('de_unaccent', saved_searches.query)";
+    /** Query plus the optional feed, folder and age limits of the search. */
+    private const string MATCHES = "entries.search_vector @@ websearch_to_tsquery('de_unaccent', saved_searches.query)
+        AND (saved_searches.feed_id IS NULL OR user_entries.feed_id = saved_searches.feed_id)
+        AND (saved_searches.folder_id IS NULL OR user_entries.feed_id IN (
+            SELECT subscriptions.feed_id FROM subscriptions
+            WHERE subscriptions.user_id = saved_searches.user_id AND subscriptions.folder_id = saved_searches.folder_id))
+        AND (saved_searches.max_age_days IS NULL
+            OR user_entries.published_at > now() - make_interval(days => saved_searches.max_age_days))";
 
     /**
      * Entries just delivered to their subscribers (call inside the ingest transaction).

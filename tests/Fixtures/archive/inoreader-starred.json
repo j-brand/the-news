@@ -1,0 +1,37 @@
+{
+    "direction": "ltr",
+    "id": "user/1005432/state/com.google/starred",
+    "title": "Starred items",
+    "updated": 1761600000,
+    "items": [
+        {
+            "crawlTimeMsec": "1761500000000",
+            "timestampUsec": "1761500000000000",
+            "id": "tag:google.com,2005:reader/item/00000000a1b2c3d4",
+            "categories": [
+                "user/1005432/state/com.google/reading-list",
+                "user/1005432/state/com.google/starred",
+                "user/1005432/state/com.google/read",
+                "user/1005432/label/Klima"
+            ],
+            "title": "Neue Klimadaten &amp; was sie bedeuten",
+            "published": 1761400000,
+            "updated": 1761400000,
+            "canonical": [{ "href": "https://zeitung.example.org/klima" }],
+            "alternate": [{ "href": "https://zeitung.example.org/klima", "type": "text/html" }],
+            "summary": { "direction": "ltr", "content": "<p>Die Daten zeigen einen <b>klaren</b> Trend.</p><script>alert(1)</script>" },
+            "author": "Mara Muster",
+            "origin": { "streamId": "feed/https://zeitung.example.org/feed.xml", "title": "Die Zeitung", "htmlUrl": "https://zeitung.example.org/" }
+        },
+        {
+            "id": "tag:google.com,2005:reader/item/00000000e5f6a7b8",
+            "categories": ["user/1005432/label/Rezepte", "user/1005432/label/Klima"],
+            "title": "Linsensuppe",
+            "published": 1761300000,
+            "canonical": [{ "href": "https://blog.example.net/linsensuppe" }],
+            "content": { "direction": "ltr", "content": "<p>Zutaten: Linsen.</p>" },
+            "origin": { "streamId": "feed/https://blog.example.net/rss", "title": "Kochblog", "htmlUrl": "javascript:alert(1)" }
+        },
+        "kein Artikel"
+    ]
+}

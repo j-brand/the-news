@@ -140,6 +140,22 @@ class Feed extends Model
             ->whereHas('subscriptions');
     }
 
+    /**
+     * The user's "saved links" collection (links saved for later, imported
+     * items without a feed), created and subscribed on first use.
+     */
+    public static function savedLinksOf(User $user): self
+    {
+        $url = "the-news:saved:{$user->id}";
+        $feed = self::query()->firstOrCreate(
+            ['url_hash' => self::hashFor($url)],
+            ['url' => $url, 'type' => FeedType::Saved, 'title' => __('Saved links')],
+        );
+        Subscription::query()->firstOrCreate(['user_id' => $user->id, 'feed_id' => $feed->id]);
+
+        return $feed;
+    }
+
     public function displayTitle(): string
     {
         return $this->title ?: (parse_url($this->url, PHP_URL_HOST) ?: $this->url);
