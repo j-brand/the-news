@@ -1,0 +1,185 @@
+<?php
+
+use App\Models\Folder;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Models\UserEntry;
+use Illuminate\Support\Str;
+
+/**
+ * @param  list<array<string, mixed>>  $mutations
+ * @return array<string, mixed>
+ */
+function mutations(array $mutations, ?string $clientNow = null): array
+{
+    return [
+        'client_now' => $clientNow ?? now()->toIso8601ZuluString('millisecond'),
+        'mutations' => array_map(fn (array $m) => [
+            'id' => (string) Str::uuid(),
+            'client_ts' => now()->toIso8601ZuluString('millisecond'),
+            ...$m,
+        ], $mutations),
+    ];
+}
+
+function setField(UserEntry $userEntry, string $field, bool $value, array $extra = []): array
+{
+    return ['type' => 'entry.set', 'entry_id' => $userEntry->entry_id, 'field' => $field, 'value' => $value, ...$extra];
+}
+
+test('guests get 401', function () {
+    $this->postJson(route('api.v1.mutations'), mutations([]))->assertUnauthorized();
+});
+
+test('an empty payload returns 422', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('api.v1.mutations'), [])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['client_now', 'mutations']);
+});
+
+test('entry.set changes the flag and returns fresh counters', function (string $field, string $column) {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $userEntry = deliver($user, $feed);
+
+    $this->actingAs($user)
+        ->postJson(route('api.v1.mutations'), mutations([setField($userEntry, $field, true)]))
+        ->assertOk()
+        ->assertJsonCount(1, 'applied');
+
+    expect($userEntry->fresh()->{$column})->toBeTrue();
+})->with([
+    'read' => ['read', 'is_read'],
+    'starred' => ['starred', 'is_starred'],
+    'read later' => ['read_later', 'is_read_later'],
+]);
+
+test('the response contains counters after the change', function () {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $userEntry = deliver($user, $feed);
+    deliver($user, $feed);
+
+    $this->actingAs($user)
+        ->postJson(route('api.v1.mutations'), mutations([setField($userEntry, 'read', true)]))
+        ->assertJsonPath("counts.unread.{$feed->id}", 1);
+});
+
+test('a replayed mutation id is applied only once', function () {
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+    $payload = mutations([setField($userEntry, 'read', true)]);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), $payload)->assertOk();
+    $userEntry->update(['is_read' => false, 'read_changed_at' => null]);
+
+    $this->postJson(route('api.v1.mutations'), $payload)
+        ->assertOk()
+        ->assertJsonPath('applied', [])
+        ->assertJsonPath('skipped', [$payload['mutations'][0]['id']]);
+
+    expect($userEntry->fresh()->is_read)->toBeFalse();
+});
+
+test('an older change loses against a newer one', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed, state: [
+        'is_starred' => true,
+        'starred_changed_at' => now(),
+    ]);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        setField($userEntry, 'starred', false, ['client_ts' => now()->subMinute()->toIso8601ZuluString('millisecond')]),
+    ]))->assertOk();
+
+    expect($userEntry->fresh()->is_starred)->toBeTrue();
+});
+
+test('client timestamps are corrected by the clock skew of the device', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed, state: [
+        'is_starred' => true,
+        'starred_changed_at' => now()->subSeconds(10),
+    ]);
+
+    // The phone's clock is two hours behind; it unstarred five seconds ago (its time).
+    $clientNow = now()->subHours(2);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        setField($userEntry, 'starred', false, ['client_ts' => $clientNow->copy()->subSeconds(5)->toIso8601ZuluString('millisecond')]),
+    ], $clientNow->toIso8601ZuluString('millisecond')))->assertOk();
+
+    $fresh = $userEntry->fresh();
+    expect($fresh->is_starred)->toBeFalse()
+        ->and($fresh->starred_changed_at->equalTo(now()->subSeconds(5)))->toBeTrue();
+});
+
+test('entries of other users are left untouched', function () {
+    $owner = User::factory()->create();
+    $userEntry = deliver($owner, Subscription::factory()->for($owner)->create()->feed);
+
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('api.v1.mutations'), mutations([setField($userEntry, 'read', true)]))
+        ->assertOk();
+
+    expect($userEntry->fresh()->is_read)->toBeFalse();
+});
+
+test('mark all as read stops at the high-water mark', function () {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $seen = deliver($user, $feed);
+    $highWaterMark = $this->actingAs($user)
+        ->getJson(route('api.v1.entries.index', ['view' => 'unread']))
+        ->json('high_water_mark');
+    $arrivedLater = deliver($user, $feed);
+
+    $this->postJson(route('api.v1.mutations'), mutations([
+        ['type' => 'entries.mark_read', 'scope' => ['view' => 'unread'], 'max_id' => $highWaterMark],
+    ]))->assertOk();
+
+    expect($seen->fresh()->is_read)->toBeTrue()
+        ->and($arrivedLater->fresh()->is_read)->toBeFalse();
+});
+
+test('mark as read can be limited to older entries', function () {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $old = deliver($user, $feed, ['published_at' => now()->subDays(3)]);
+    $recent = deliver($user, $feed, ['published_at' => now()->subHour()]);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        ['type' => 'entries.mark_read', 'scope' => ['view' => 'all'], 'max_id' => $recent->id, 'older_than_days' => 1],
+    ]))->assertOk();
+
+    expect($old->fresh()->is_read)->toBeTrue()
+        ->and($recent->fresh()->is_read)->toBeFalse();
+});
+
+test('mark as read of a folder leaves other feeds alone', function () {
+    $user = User::factory()->create();
+    $folder = Folder::factory()->for($user)->create();
+    $inFolder = deliver($user, Subscription::factory()->for($user)->create(['folder_id' => $folder->id])->feed);
+    $outside = deliver($user, Subscription::factory()->for($user)->create()->feed);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        ['type' => 'entries.mark_read', 'scope' => ['view' => 'all', 'folder_id' => $folder->id], 'max_id' => $outside->id],
+    ]))->assertOk();
+
+    expect($inFolder->fresh()->is_read)->toBeTrue()
+        ->and($outside->fresh()->is_read)->toBeFalse();
+});
+
+test('mark as read of a folder that no longer exists is acknowledged without effect', function () {
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        ['type' => 'entries.mark_read', 'scope' => ['view' => 'all', 'folder_id' => Folder::factory()->create()->id], 'max_id' => $userEntry->id],
+    ]))->assertOk()->assertJsonCount(1, 'applied');
+
+    expect($userEntry->fresh()->is_read)->toBeFalse();
+});

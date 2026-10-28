@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Requests\Api;
+
+use App\Enums\EntryView;
+use App\Services\Sync\MutationApplier;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class MutationRequest extends FormRequest
+{
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'client_now' => ['required', 'date'],
+            'mutations' => ['required', 'array', 'max:500'],
+            'mutations.*.id' => ['required', 'uuid'],
+            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read'])],
+            'mutations.*.client_ts' => ['required', 'date'],
+
+            'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set', 'integer'],
+            'mutations.*.field' => ['required_if:mutations.*.type,entry.set', Rule::in(array_keys(MutationApplier::FIELDS))],
+            'mutations.*.value' => ['required_if:mutations.*.type,entry.set', 'boolean'],
+
+            'mutations.*.scope' => ['required_if:mutations.*.type,entries.mark_read', 'array'],
+            'mutations.*.scope.view' => ['required_with:mutations.*.scope', Rule::enum(EntryView::class)],
+            'mutations.*.scope.feed_id' => ['nullable', 'integer'],
+            'mutations.*.scope.folder_id' => ['nullable', 'integer'],
+            'mutations.*.max_id' => ['required_if:mutations.*.type,entries.mark_read', 'integer', 'min:0'],
+            'mutations.*.older_than_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+        ];
+    }
+}

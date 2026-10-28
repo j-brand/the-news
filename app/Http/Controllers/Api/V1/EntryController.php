@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\EntryIndexRequest;
+use App\Http\Resources\EntryDetailResource;
+use App\Http\Resources\EntryResource;
+use App\Models\User;
+use App\Models\UserEntry;
+use App\Services\Reader\EntryQuery;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+class EntryController extends Controller
+{
+    public function __construct(private readonly EntryQuery $entries) {}
+
+    /**
+     * A page of a list (without content), plus the cursor of the next page and
+     * the high-water mark for "mark all as read".
+     */
+    public function index(EntryIndexRequest $request): AnonymousResourceCollection
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $highWaterMark = $this->entries->highWaterMark();
+        $page = $this->entries->page(
+            $this->entries->scope($user, $request->view(), $request->integer('feed_id') ?: null, $request->integer('folder_id') ?: null),
+            $request->oldestFirst(),
+            $request->cursor(),
+            $request->limit(),
+        );
+
+        return EntryResource::collection($page['entries'])->additional([
+            'next_cursor' => $page['next_cursor'],
+            'high_water_mark' => $highWaterMark,
+        ]);
+    }
+
+    /**
+     * A single entry with content. Entries never delivered to the user are a 404.
+     */
+    public function show(Request $request, int $entryId): EntryDetailResource
+    {
+        $userEntry = UserEntry::query()
+            ->where('user_id', $request->user()?->id)
+            ->where('entry_id', $entryId)
+            ->with('entry.feed:id,title,url')
+            ->firstOrFail();
+
+        return new EntryDetailResource($userEntry);
+    }
+}

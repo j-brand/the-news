@@ -1,0 +1,57 @@
+import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
+import { createRouter, createWebHistory } from 'vue-router';
+import type { EntryView as EntryViewName, ListScope } from './api/types';
+import EntryView from './views/EntryView.vue';
+import ListView from './views/ListView.vue';
+
+/** Each list route has a child `<name>.entry` that opens an article. */
+function list(name: string, path: string): RouteRecordRaw {
+    return {
+        path,
+        name,
+        component: ListView,
+        children: [
+            {
+                path: 'e/:entryId(\\d+)',
+                name: `${name}.entry`,
+                component: EntryView,
+            },
+        ],
+    };
+}
+
+export const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+        { path: '/', redirect: '/r/unread' },
+        list('view', '/r/:view(all|unread|starred|later)'),
+        list('feed', '/r/feed/:feedId(\\d+)'),
+        list('folder', '/r/folder/:folderId(\\d+)'),
+        { path: '/:pathMatch(.*)*', redirect: '/r/unread' },
+    ],
+});
+
+/** Name of the list route, also when an article of it is open. */
+export function listRouteName(route: RouteLocationNormalizedLoaded): string {
+    return String(route.name ?? 'view').replace(/\.entry$/, '');
+}
+
+/** Feed and folder lists show only unread entries unless "show read" is on. */
+export function scopeFromRoute(
+    route: RouteLocationNormalizedLoaded,
+    showRead: boolean,
+): ListScope {
+    const view: EntryViewName = showRead ? 'all' : 'unread';
+
+    if (route.params.feedId) {
+        return { view, feed_id: Number(route.params.feedId) };
+    }
+
+    if (route.params.folderId) {
+        return { view, folder_id: Number(route.params.folderId) };
+    }
+
+    return {
+        view: (route.params.view as EntryViewName | undefined) ?? 'unread',
+    };
+}

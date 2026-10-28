@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { useIntersectionObserver } from '@vueuse/core';
+import { ref, watchEffect } from 'vue';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useEntriesStore } from '../stores/entries';
+import EntryRow from './EntryRow.vue';
+
+const entries = useEntriesStore();
+
+const container = ref<HTMLElement | null>(null);
+const sentinel = ref<HTMLElement | null>(null);
+const sentinelVisible = ref(false);
+
+useIntersectionObserver(
+    sentinel,
+    ([observed]) => {
+        sentinelVisible.value = observed?.isIntersecting ?? false;
+    },
+    { root: container, rootMargin: '0px 0px 800px 0px' },
+);
+
+// Keeps loading while the end of the list is in (or near) view, also when
+// one page is not enough to fill the screen.
+watchEffect(() => {
+    if (
+        sentinelVisible.value &&
+        !entries.loading &&
+        !entries.finished &&
+        !entries.failed
+    ) {
+        void entries.loadMore();
+    }
+});
+</script>
+
+<template>
+    <div ref="container" class="overflow-y-auto overscroll-contain">
+        <EntryRow
+            v-for="entry in entries.entries"
+            :key="entry.id"
+            :entry="entry"
+        />
+
+        <template v-if="entries.loading && entries.entries.length === 0">
+            <div
+                v-for="i in 8"
+                :key="i"
+                class="space-y-2 border-b border-border px-4 py-3"
+            >
+                <Skeleton class="h-3 w-1/3" />
+                <Skeleton class="h-4 w-full" />
+            </div>
+        </template>
+
+        <p
+            v-if="entries.finished && entries.entries.length === 0"
+            class="px-4 py-12 text-center text-sm text-muted-foreground"
+        >
+            {{
+                entries.scope?.view === 'unread'
+                    ? $t('No unread articles')
+                    : $t('No articles')
+            }}
+        </p>
+
+        <div
+            v-if="entries.failed"
+            class="flex flex-col items-center gap-3 px-4 py-8 text-sm text-muted-foreground"
+        >
+            {{ $t('Could not load articles.') }}
+            <Button variant="outline" size="sm" @click="entries.loadMore()">
+                {{ $t('Retry') }}
+            </Button>
+        </div>
+
+        <div ref="sentinel" class="h-px" />
+    </div>
+</template>

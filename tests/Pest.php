@@ -1,5 +1,9 @@
 <?php
 
+use App\Models\Entry;
+use App\Models\Feed;
+use App\Models\User;
+use App\Models\UserEntry;
 use App\Services\Http\HostResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -40,4 +44,18 @@ pest()->extend(TestCase::class)
 function fixtureBody(string $path): string
 {
     return (string) file_get_contents(fixture($path));
+}
+
+/**
+ * An entry of the feed delivered to the user, as EntryIngestor would do it.
+ *
+ * @param  array<string, mixed>  $entry  attributes of the global entry
+ * @param  array<string, mixed>  $state  attributes of the user's row (is_read, …)
+ */
+function deliver(User $user, Feed $feed, array $entry = [], array $state = []): UserEntry
+{
+    return UserEntry::factory()
+        ->for($user)
+        ->for(Entry::factory()->for($feed)->state($entry))
+        ->create($state);
 }

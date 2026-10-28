@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router';
+
+defineProps<{
+    to: RouteLocationRaw;
+    label: string;
+    count?: number;
+    iconUrl?: string | null;
+    muted?: boolean;
+}>();
+
+defineEmits<{ navigate: [] }>();
+</script>
+
+<template>
+    <RouterLink
+        :to="to"
+        class="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-sidebar-accent"
+        active-class="bg-sidebar-accent font-semibold"
+        @click="$emit('navigate')"
+    >
+        <img
+            v-if="iconUrl"
+            :src="iconUrl"
+            alt=""
+            class="size-4 shrink-0 rounded-sm"
+            loading="lazy"
+        />
+        <slot v-else name="icon" />
+        <span class="min-w-0 flex-1 truncate" :class="{ 'opacity-60': muted }">
+            {{ label }}
+        </span>
+        <span
+            v-if="count"
+            class="shrink-0 text-xs text-muted-foreground tabular-nums"
+        >
+            {{ count }}
+        </span>
+    </RouterLink>
+</template>

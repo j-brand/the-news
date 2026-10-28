@@ -1,12 +1,23 @@
 <?php
 
+use App\Http\Controllers\Api\V1\BootstrapController;
+use App\Http\Controllers\Api\V1\EntryController;
+use App\Http\Controllers\Api\V1\MutationController;
+use App\Http\Controllers\ReaderController;
 use Illuminate\Support\Facades\Route;
 
-// Placeholder until the reader SPA takes over `/` (phase 2).
-Route::redirect('/', '/dashboard')->name('home');
-
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    // Reader SPA: every client-side route is served the same shell.
+    Route::get('/', ReaderController::class)->name('home');
+    Route::get('r/{path?}', ReaderController::class)->where('path', '.*')->name('reader');
+
+    // JSON API for the reader; session auth, CSRF via the X-XSRF-TOKEN header.
+    Route::prefix('api/v1')->name('api.v1.')->group(function () {
+        Route::get('bootstrap', BootstrapController::class)->name('bootstrap');
+        Route::get('entries', [EntryController::class, 'index'])->name('entries.index');
+        Route::get('entries/{entryId}', [EntryController::class, 'show'])->whereNumber('entryId')->name('entries.show');
+        Route::post('mutations', MutationController::class)->name('mutations');
+    });
 });
 
 require __DIR__.'/settings.php';

@@ -1,0 +1,208 @@
+<script setup lang="ts">
+import {
+    Bookmark,
+    ChevronRight,
+    Inbox,
+    List,
+    LogOut,
+    Monitor,
+    Moon,
+    Rss,
+    Settings2,
+    Star,
+    Sun,
+    UserCog,
+} from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
+import { computed } from 'vue';
+import { useAppearance } from '@/composables/useAppearance';
+import { home } from '@/routes';
+import { edit as profileEdit } from '@/routes/profile';
+import { signOut } from '../api/client';
+import { useNavigationStore } from '../stores/navigation';
+import { useUiStore } from '../stores/ui';
+import DrawerLink from './DrawerLink.vue';
+
+const emit = defineEmits<{ navigate: [] }>();
+
+const navigation = useNavigationStore();
+const ui = useUiStore();
+const { appearance, updateAppearance } = useAppearance();
+
+const nextAppearance = computed(
+    () =>
+        ({
+            light: { value: 'dark', icon: Moon, label: trans('Dark') },
+            dark: { value: 'system', icon: Monitor, label: trans('System') },
+            system: { value: 'light', icon: Sun, label: trans('Light') },
+        }) as const,
+);
+
+const unfiled = computed(
+    () => navigation.subscriptionsByFolder.get(null) ?? [],
+);
+
+async function logOut(): Promise<void> {
+    await signOut();
+    window.location.assign(home.url());
+}
+</script>
+
+<template>
+    <nav class="flex h-full w-full flex-col">
+        <div class="flex-1 overflow-y-auto px-2 py-3">
+            <DrawerLink
+                :to="{ name: 'view', params: { view: 'unread' } }"
+                :label="$t('Unread')"
+                :count="navigation.totalUnread"
+                @navigate="emit('navigate')"
+            >
+                <template #icon><Inbox class="size-4 shrink-0" /></template>
+            </DrawerLink>
+            <DrawerLink
+                :to="{ name: 'view', params: { view: 'all' } }"
+                :label="$t('All articles')"
+                @navigate="emit('navigate')"
+            >
+                <template #icon><List class="size-4 shrink-0" /></template>
+            </DrawerLink>
+            <DrawerLink
+                :to="{ name: 'view', params: { view: 'starred' } }"
+                :label="$t('Starred')"
+                :count="navigation.counts.starred"
+                @navigate="emit('navigate')"
+            >
+                <template #icon><Star class="size-4 shrink-0" /></template>
+            </DrawerLink>
+            <DrawerLink
+                :to="{ name: 'view', params: { view: 'later' } }"
+                :label="$t('Read later')"
+                :count="navigation.counts.read_later"
+                @navigate="emit('navigate')"
+            >
+                <template #icon><Bookmark class="size-4 shrink-0" /></template>
+            </DrawerLink>
+
+            <div
+                class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+            >
+                {{ $t('Feeds') }}
+            </div>
+
+            <div v-for="folder in navigation.folders" :key="folder.id">
+                <div class="flex items-center">
+                    <button
+                        type="button"
+                        class="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent"
+                        :aria-label="$t('Toggle folder')"
+                        :aria-expanded="
+                            !ui.collapsedFolders.includes(folder.id)
+                        "
+                        @click="ui.toggleFolder(folder.id)"
+                    >
+                        <ChevronRight
+                            class="size-4 transition-transform"
+                            :class="{
+                                'rotate-90': !ui.collapsedFolders.includes(
+                                    folder.id,
+                                ),
+                            }"
+                        />
+                    </button>
+                    <DrawerLink
+                        class="flex-1 pl-1"
+                        :to="{
+                            name: 'folder',
+                            params: { folderId: folder.id },
+                        }"
+                        :label="folder.name"
+                        :count="navigation.unreadForFolder(folder.id)"
+                        @navigate="emit('navigate')"
+                    />
+                </div>
+                <div
+                    v-if="!ui.collapsedFolders.includes(folder.id)"
+                    class="ml-6"
+                >
+                    <DrawerLink
+                        v-for="subscription in navigation.subscriptionsByFolder.get(
+                            folder.id,
+                        ) ?? []"
+                        :key="subscription.id"
+                        :to="{
+                            name: 'feed',
+                            params: { feedId: subscription.feed_id },
+                        }"
+                        :label="subscription.title"
+                        :icon-url="subscription.icon_url"
+                        :count="navigation.unreadForFeed(subscription.feed_id)"
+                        :muted="subscription.health === 'dead'"
+                        @navigate="emit('navigate')"
+                    >
+                        <template #icon
+                            ><Rss class="size-4 shrink-0"
+                        /></template>
+                    </DrawerLink>
+                </div>
+            </div>
+
+            <DrawerLink
+                v-for="subscription in unfiled"
+                :key="subscription.id"
+                :to="{ name: 'feed', params: { feedId: subscription.feed_id } }"
+                :label="subscription.title"
+                :icon-url="subscription.icon_url"
+                :count="navigation.unreadForFeed(subscription.feed_id)"
+                :muted="subscription.health === 'dead'"
+                @navigate="emit('navigate')"
+            >
+                <template #icon><Rss class="size-4 shrink-0" /></template>
+            </DrawerLink>
+
+            <p
+                v-if="
+                    navigation.loaded && navigation.subscriptions.length === 0
+                "
+                class="px-3 py-2 text-sm text-muted-foreground"
+            >
+                {{ $t('No feeds yet. Add some in the administration.') }}
+            </p>
+        </div>
+
+        <div class="border-t border-border px-2 py-2 text-sm">
+            <button
+                type="button"
+                class="flex min-h-10 w-full items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+                @click="updateAppearance(nextAppearance[appearance].value)"
+            >
+                <component
+                    :is="nextAppearance[appearance].icon"
+                    class="size-4"
+                />
+                {{ nextAppearance[appearance].label }}
+            </button>
+            <a
+                href="/admin"
+                class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+            >
+                <Settings2 class="size-4" />
+                {{ $t('Administration') }}
+            </a>
+            <a
+                :href="profileEdit.url()"
+                class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+            >
+                <UserCog class="size-4" />
+                {{ $t('Settings') }}
+            </a>
+            <button
+                type="button"
+                class="flex min-h-10 w-full items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+                @click="logOut"
+            >
+                <LogOut class="size-4" />
+                {{ $t('Log out') }}
+            </button>
+        </div>
+    </nav>
+</template>

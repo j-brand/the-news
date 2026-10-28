@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Services\Reader;
+
+use App\Enums\EntryView;
+use App\Models\User;
+use App\Models\UserEntry;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Entry lists of the reader, always scoped to one user. The same scope is
+ * used for listing and for "mark all as read", so both see the same rows.
+ */
+class EntryQuery
+{
+    /**
+     * Columns of `entries` needed for list rows (no content).
+     */
+    public const array LIST_COLUMNS = ['id', 'feed_id', 'title', 'url', 'author', 'summary', 'thumbnail_url', 'published_at'];
+
+    /**
+     * Visible rows of a list, optionally narrowed to one feed or folder.
+     * A folder of another user is a 404.
+     *
+     * @return Builder<UserEntry>
+     */
+    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null): Builder
+    {
+        $query = UserEntry::query()
+            ->where('user_entries.user_id', $user->id)
+            ->where('is_hidden', false);
+
+        match ($view) {
+            EntryView::Unread => $query->where('is_read', false),
+            EntryView::Starred => $query->where('is_starred', true),
+            EntryView::Later => $query->where('is_read_later', true),
+            EntryView::All => null,
+        };
+
+        if ($view->limitedToSubscriptions()) {
+            $query->whereIn('feed_id', $user->subscriptions()->select('feed_id'));
+        }
+
+        if ($feedId !== null) {
+            $query->where('feed_id', $feedId);
+        }
+
+        if ($folderId !== null) {
+            $folder = $user->folders()->findOrFail($folderId);
+            $query->whereIn('feed_id', $folder->subscriptions()->select('feed_id'));
+        }
+
+        return $query;
+    }
+
+    /**
+     * One page in (published_at, entry_id) order, with list columns of the entry and its feed loaded.
+     *
+     * @param  Builder<UserEntry>  $query
+     * @return array{entries: Collection<int, UserEntry>, next_cursor: string|null}
+     */
+    public function page(Builder $query, bool $oldestFirst, ?EntryCursor $cursor, int $limit): array
+    {
+        $direction = $oldestFirst ? 'asc' : 'desc';
+
+        if ($cursor !== null) {
+            $query->whereRaw(
+                '(user_entries.published_at, user_entries.entry_id) '.($oldestFirst ? '>' : '<').' (?, ?)',
+                [$cursor->publishedAt, $cursor->entryId],
+            );
+        }
+
+        $entries = $query
+            ->orderBy('user_entries.published_at', $direction)
+            ->orderBy('user_entries.entry_id', $direction)
+            ->limit($limit + 1)
+            ->with(['entry' => fn ($q) => $q->select(self::LIST_COLUMNS)->with('feed:id,title,url')])
+            ->get();
+
+        $nextCursor = null;
+
+        if ($entries->count() > $limit) {
+            $entries = $entries->take($limit);
+            /** @var UserEntry $last */
+            $last = $entries->last();
+            $nextCursor = (new EntryCursor($last->published_at->toImmutable(), $last->entry_id))->encode();
+        }
+
+        return ['entries' => $entries, 'next_cursor' => $nextCursor];
+    }
+
+    /**
+     * Highest delivery id right now. "Mark all as read" sent with this value
+     * leaves entries alone that arrived after the client loaded its list.
+     */
+    public function highWaterMark(): int
+    {
+        return (int) DB::table('user_entries')->max('id');
+    }
+}

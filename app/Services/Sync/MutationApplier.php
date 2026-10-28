@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Services\Sync;
+
+use App\Enums\EntryView;
+use App\Models\User;
+use App\Models\UserEntry;
+use App\Services\Reader\EntryQuery;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Applies state changes sent by the reader. The format is the one the offline
+ * outbox (phase 3) replays, so every mutation is:
+ *
+ * - idempotent: its UUID is recorded in `sync_mutations`, a replay is skipped;
+ * - last-write-wins per field: it only applies when its (skew-corrected)
+ *   client timestamp is newer than the field's `*_changed_at`.
+ */
+class MutationApplier
+{
+    /**
+     * Client field name => [state column, last-write timestamp column].
+     */
+    public const array FIELDS = [
+        'read' => ['is_read', 'read_changed_at'],
+        'starred' => ['is_starred', 'starred_changed_at'],
+        'read_later' => ['is_read_later', 'read_later_changed_at'],
+    ];
+
+    public function __construct(private readonly EntryQuery $entries) {}
+
+    /**
+     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read', client_ts: string, entry_id?: int, field?: string, value?: bool, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
+     * @return array{applied: list<string>, skipped: list<string>}
+     */
+    public function apply(User $user, CarbonImmutable $clientNow, array $mutations): array
+    {
+        $serverNow = CarbonImmutable::now();
+        // Offset of the client's clock; client timestamps are shifted onto server time.
+        $skewMs = $clientNow->diffInMilliseconds($serverNow, false);
+
+        return DB::transaction(function () use ($user, $mutations, $serverNow, $skewMs) {
+            $applied = [];
+            $skipped = [];
+
+            foreach ($mutations as $mutation) {
+                $isNew = DB::table('sync_mutations')->insertOrIgnore([
+                    'id' => $mutation['id'],
+                    'user_id' => $user->id,
+                ]) > 0;
+
+                if (! $isNew) {
+                    $skipped[] = $mutation['id'];
+
+                    continue;
+                }
+
+                $at = CarbonImmutable::parse($mutation['client_ts'])->addMilliseconds((int) $skewMs);
+                $at = $at->greaterThan($serverNow) ? $serverNow : $at;
+
+                match ($mutation['type']) {
+                    'entry.set' => $this->setField($user, $mutation, $at),
+                    'entries.mark_read' => $this->markRead($user, $mutation, $at),
+                };
+
+                $applied[] = $mutation['id'];
+            }
+
+            return ['applied' => $applied, 'skipped' => $skipped];
+        });
+    }
+
+    /**
+     * @param  array{entry_id?: int, field?: string, value?: bool}  $mutation
+     */
+    private function setField(User $user, array $mutation, CarbonImmutable $at): void
+    {
+        [$column, $changedAt] = self::FIELDS[$mutation['field'] ?? ''];
+
+        $query = UserEntry::query()
+            ->where('user_id', $user->id)
+            ->where('entry_id', $mutation['entry_id'] ?? 0);
+
+        $this->newerThan($query, $changedAt, $at)
+            ->update([$column => (bool) ($mutation['value'] ?? false), $changedAt => $at]);
+    }
+
+    /**
+     * Marks a list as read, limited to rows delivered up to the client's
+     * high-water mark. A folder that no longer exists makes it a no-op.
+     *
+     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null}, max_id?: int, older_than_days?: int|null}  $mutation
+     */
+    private function markRead(User $user, array $mutation, CarbonImmutable $at): void
+    {
+        $scope = $mutation['scope'] ?? ['view' => EntryView::All->value];
+
+        try {
+            $query = $this->entries->scope(
+                $user,
+                EntryView::from($scope['view']),
+                $scope['feed_id'] ?? null,
+                $scope['folder_id'] ?? null,
+            );
+        } catch (ModelNotFoundException) {
+            return;
+        }
+
+        $query->where('is_read', false)->where('user_entries.id', '<=', $mutation['max_id'] ?? 0);
+
+        if (($days = $mutation['older_than_days'] ?? null) !== null) {
+            $query->where('user_entries.published_at', '<', $at->subDays($days));
+        }
+
+        $this->newerThan($query, 'read_changed_at', $at)
+            ->update(['is_read' => true, 'read_changed_at' => $at]);
+    }
+
+    /**
+     * @param  Builder<UserEntry>  $query
+     * @return Builder<UserEntry>
+     */
+    private function newerThan(Builder $query, string $changedAt, CarbonImmutable $at): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->whereNull($changedAt)->orWhere($changedAt, '<', $at));
+    }
+}

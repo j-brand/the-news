@@ -30,4 +30,14 @@ return [
         'summary_length' => 300,
     ],
 
+    'reader' => [
+        'page_size' => 50,
+        'max_page_size' => 100,
+    ],
+
+    'images' => [
+        // Upper bound for a single image fetched through the image proxy.
+        'max_bytes' => 5 * 1024 * 1024,
+    ],
+
 ];

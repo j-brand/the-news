@@ -11,4 +11,6 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** Not an Inertia page (e.g. Filament): render a plain link. */
+    external?: boolean;
 };

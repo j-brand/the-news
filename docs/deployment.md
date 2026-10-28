@@ -106,6 +106,56 @@ SESSION_LIFETIME=43200
 SESSION_SECURE_COOKIE=true
 ```
 
+## nginx
+
+Server-Block `/etc/nginx/sites-available/the-news` (Zertifikat z. B. per certbot):
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name news.example.de;
+    root /var/www/the-news/public;
+
+    ssl_certificate     /etc/letsencrypt/live/news.example.de/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/news.example.de/privkey.pem;
+
+    index index.php;
+    charset utf-8;
+    client_max_body_size 10m;   # OPML-Upload
+
+    # Gebaute Assets haben Hashes im Namen und dürfen ewig gecacht werden.
+    location /build/ {
+        expires max;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Reader (/, /r/*), API (/api/v1), Bild-Proxy (/img/*), Admin und Login laufen über Laravel.
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ ^/index\.php(/|$) {
+        fastcgi_pass unix:/run/php/the-news.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        include fastcgi_params;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
+
+server {
+    listen 80;
+    server_name news.example.de;
+    return 301 https://$host$request_uri;
+}
+```
+
+Der Bild-Proxy setzt selbst `Cache-Control: immutable`, nginx muss dafür nichts tun.
+
 ## Ablauf je Deploy
 
 ```
@@ -123,5 +173,5 @@ Tipp für 2 GB RAM: Den Frontend-Build lieber lokal (oder in CI) machen und nur 
 
 ## Noch offen
 
-- nginx-Server-Block (inkl. `location = /sw.js` ohne Cache für die PWA) – folgt mit Phase 3.
+- `location = /sw.js` ohne Cache für die PWA – folgt mit Phase 3.
 - Domain und Zertifikat.

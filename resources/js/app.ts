@@ -1,10 +1,10 @@
 import { createInertiaApp } from '@inertiajs/vue3';
-import { i18nVue } from 'laravel-vue-i18n';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
+import { installI18n } from '@/lib/i18n';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -21,18 +21,7 @@ void createInertiaApp({
         }
     },
     withApp: (app) => {
-        // German-only UI: bundle the JSON eagerly so strings exist offline and on first paint.
-        app.use(i18nVue, {
-            lang: 'de',
-            fallbackLang: 'de',
-            resolve: (lang: string) => {
-                const langs = import.meta.glob<{
-                    default: Record<string, string>;
-                }>('../../lang/*.json', { eager: true });
-
-                return langs[`../../lang/${lang}.json`].default;
-            },
-        });
+        installI18n(app);
 
         app.directive('focus', {
             mounted: (el: HTMLElement, shouldFocus) => {

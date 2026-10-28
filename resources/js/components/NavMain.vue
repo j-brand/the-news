@@ -27,7 +27,11 @@ const { isCurrentUrl } = useCurrentUrl();
                     :is-active="isCurrentUrl(item.href)"
                     :tooltip="$t(item.title)"
                 >
-                    <Link :href="item.href">
+                    <a v-if="item.external" :href="String(item.href)">
+                        <component :is="item.icon" />
+                        <span>{{ $t(item.title) }}</span>
+                    </a>
+                    <Link v-else :href="item.href">
                         <component :is="item.icon" />
                         <span>{{ $t(item.title) }}</span>
                     </Link>
