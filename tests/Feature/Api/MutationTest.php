@@ -6,7 +6,11 @@ use App\Models\User;
 use App\Models\UserEntry;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+
+// "Read later" queues a full-text fetch; these tests are about the mutations only.
+beforeEach(fn () => Queue::fake());
 
 /**
  * @param  list<array<string, mixed>>  $mutations

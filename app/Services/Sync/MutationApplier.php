@@ -3,6 +3,7 @@
 namespace App\Services\Sync;
 
 use App\Enums\EntryView;
+use App\Jobs\FetchFullTextJob;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserEntry;
@@ -89,8 +90,14 @@ class MutationApplier
             ->where('user_id', $user->id)
             ->where('entry_id', $mutation['entry_id'] ?? 0);
 
-        $this->newerThan($query, $changedAt, $at)
-            ->update([$column => (bool) ($mutation['value'] ?? false), $changedAt => Postgres::timestamp($at)]);
+        $value = (bool) ($mutation['value'] ?? false);
+        $changed = $this->newerThan($query, $changedAt, $at)
+            ->update([$column => $value, $changedAt => Postgres::timestamp($at)]);
+
+        // Read later means readable offline: fetch the full article.
+        if ($changed > 0 && $value && $column === 'is_read_later') {
+            FetchFullTextJob::queueMissing([(int) ($mutation['entry_id'] ?? 0)]);
+        }
     }
 
     /**

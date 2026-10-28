@@ -16,7 +16,7 @@ import {
     storeContent,
 } from '../db/entries';
 import { db, getMeta, setMeta } from '../db/schema';
-import { imageUrls } from '../lib/content';
+import { imageUrls, prefetchOrder } from '../lib/content';
 import { isServiceWorkerActive, requestBackgroundSync } from '../lib/pwa';
 import { flushOutbox, pendingCount, pendingEntryIds } from '../sync/outbox';
 import { useNavigationStore } from './navigation';
@@ -281,9 +281,11 @@ export const useSyncStore = defineStore('sync', () => {
         prefetching = true;
 
         try {
-            const todo = await db.entries
-                .filter((e) => e.has_content && !e.images_cached)
-                .toArray();
+            const todo = prefetchOrder(
+                await db.entries
+                    .filter((e) => e.has_content && !e.images_cached)
+                    .toArray(),
+            );
 
             for (const entry of todo) {
                 const estimate = await navigator.storage?.estimate();

@@ -2,6 +2,7 @@
 
 namespace App\Services\Rules;
 
+use App\Jobs\FetchFullTextJob;
 use App\Models\Tag;
 use App\Support\Postgres;
 use Carbon\CarbonInterface;
@@ -40,6 +41,12 @@ class OutcomePersister
         }
 
         $this->tag($userId, $tagsByEntry);
+
+        // Rules that set "read later" get the full text too (readable offline).
+        FetchFullTextJob::queueMissing(array_keys(array_filter(
+            $outcomes,
+            fn (RuleOutcome $outcome) => $outcome->readLater === true,
+        )));
 
         foreach ($ruleMatches as $ruleId => $count) {
             DB::table('rules')->where('id', $ruleId)->increment('match_count', $count, ['last_matched_at' => $now]);

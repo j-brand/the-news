@@ -26,6 +26,27 @@ class FetchFullTextJob implements ShouldBeUnique, ShouldQueue
         $this->onQueue('fulltext');
     }
 
+    /**
+     * Queues the full text for those of these entries that have none yet
+     * (e.g. marked "read later", so they are complete offline). After the
+     * commit, so the job sees the change.
+     *
+     * @param  list<int>  $entryIds
+     */
+    public static function queueMissing(array $entryIds): void
+    {
+        if ($entryIds === []) {
+            return;
+        }
+
+        Entry::query()
+            ->whereKey($entryIds)
+            ->where('full_status', 'none')
+            ->whereNotNull('url')
+            ->pluck('id')
+            ->each(fn (int $id) => self::dispatch($id)->afterCommit());
+    }
+
     public function uniqueId(): string
     {
         return (string) $this->entryId;

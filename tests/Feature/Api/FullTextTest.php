@@ -2,6 +2,7 @@
 
 use App\Jobs\FetchFullTextJob;
 use App\Models\Feed;
+use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Feeds\Parsing\ParsedFeed;
@@ -9,6 +10,7 @@ use App\Services\Feeds\Parsing\ParsedItem;
 use App\Services\Ingest\EntryIngestor;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 test('loading the full text stores it and makes offline clients re-pull the content', function () {
     Http::fake(['https://blog.example.org/rss-lesen' => Http::response(fixtureBody('html/fulltext/blog-article.html'))]);
@@ -64,3 +66,42 @@ test('new entries of a feed with always-full-text are queued for extraction', fu
         ? Queue::assertPushedOn('fulltext', FetchFullTextJob::class)
         : Queue::assertNothingPushed();
 })->with(['always full text' => true, 'feed content only' => false]);
+
+test('marking an entry read later queues its full text once', function (?string $fullStatus, bool $queued) {
+    Queue::fake();
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed, ['url' => 'https://example.org/a']);
+    $userEntry->entry->forceFill(['full_status' => $fullStatus ?? 'none'])->save();
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), [
+        'client_now' => now()->toIso8601ZuluString('millisecond'),
+        'mutations' => [[
+            'id' => (string) Str::uuid(),
+            'client_ts' => now()->toIso8601ZuluString('millisecond'),
+            'type' => 'entry.set',
+            'entry_id' => $userEntry->entry_id,
+            'field' => 'read_later',
+            'value' => true,
+        ]],
+    ])->assertOk();
+
+    $queued
+        ? Queue::assertPushedOn('fulltext', FetchFullTextJob::class)
+        : Queue::assertNotPushed(FetchFullTextJob::class);
+})->with([
+    'no full text yet' => [null, true],
+    'already loaded' => ['ok', false],
+]);
+
+test('a rule that sets read later queues the full text', function () {
+    Queue::fake();
+    $feed = Feed::factory()->create();
+    $user = Subscription::factory()->for($feed)->create()->user;
+    Rule::factory()->for($user)->matching('title', 'contains', 'Lang')->doing([['type' => 'read_later']])->create();
+
+    app(EntryIngestor::class)->ingest($feed, new ParsedFeed(title: 'Feed', siteUrl: null, items: [
+        new ParsedItem(guid: 'x', url: 'https://example.org/x', title: 'Langer Bericht', contentHtml: '<p>Text</p>', publishedAt: now()->toImmutable()),
+    ]));
+
+    Queue::assertPushedOn('fulltext', FetchFullTextJob::class);
+});

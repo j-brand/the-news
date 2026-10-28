@@ -15,7 +15,6 @@
  * (sanitized server-side), so it is styled by element, not by utility classes.
  */
 .entry-content {
-    font-size: 1.0625rem;
     line-height: 1.7;
     overflow-wrap: anywhere;
 }
@@ -123,4 +122,56 @@
 
 .entry-content hr {
     border-color: var(--border);
+}
+
+/*
+ * Reading settings ("Aa" menu), set as data attributes on the article
+ * scroller by EntryView.
+ */
+.reader-article {
+    --entry-font-size: 1.0625rem;
+    --entry-measure: 48rem;
+}
+
+.reader-article[data-size='s'] {
+    --entry-font-size: 0.9375rem;
+}
+
+.reader-article[data-size='l'] {
+    --entry-font-size: 1.1875rem;
+}
+
+.reader-article[data-size='xl'] {
+    --entry-font-size: 1.375rem;
+}
+
+.reader-article[data-width='narrow'] {
+    --entry-measure: 36rem;
+}
+
+.reader-article[data-width='wide'] {
+    --entry-measure: 64rem;
+}
+
+.reader-article[data-font='serif'] article {
+    font-family: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+}
+
+.reader-article[data-theme='sepia'] {
+    background-color: #f4ecd8;
+    color: #4b3a26;
+}
+
+/* Dark mode: a dimmed warm variant instead of bright paper. */
+.dark .reader-article[data-theme='sepia'] {
+    background-color: #2a241c;
+    color: #e6dccb;
+}
+
+.reader-measure {
+    max-width: var(--entry-measure);
+}
+
+.reader-article .entry-content {
+    font-size: var(--entry-font-size);
 }

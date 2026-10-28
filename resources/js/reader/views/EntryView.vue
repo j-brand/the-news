@@ -21,20 +21,23 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchEntry, fetchFullText } from '../api/client';
 import type { Entry, EntryDetail } from '../api/types';
+import ReadingSettings from '../components/ReadingSettings.vue';
 import TagEditor from '../components/TagEditor.vue';
 import { db } from '../db/schema';
-import { displayHtml } from '../lib/content';
+import { displayHtml, readingMinutes } from '../lib/content';
 import { formatLong } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
+import { useUiStore } from '../stores/ui';
 
 const route = useRoute();
 const router = useRouter();
 const entries = useEntriesStore();
 const navigation = useNavigationStore();
 const sync = useSyncStore();
+const ui = useUiStore();
 
 const entryId = computed(() => Number(route.params.entryId));
 const detail = ref<EntryDetail | null>(null);
@@ -94,6 +97,9 @@ async function loadFullText(): Promise<void> {
     }
 }
 
+const minutes = computed(() =>
+    readingMinutes(detail.value?.content_html ?? null),
+);
 const contentHtml = computed(() =>
     detail.value?.content_html ? displayHtml(detail.value.content_html) : null,
 );
@@ -264,6 +270,8 @@ const { lengthX, lengthY } = useSwipe(scroller, {
 
             <div class="flex-1" />
 
+            <ReadingSettings />
+
             <template v-if="entry">
                 <Button
                     variant="ghost"
@@ -328,8 +336,18 @@ const { lengthX, lengthY } = useSwipe(scroller, {
             </template>
         </header>
 
-        <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto">
-            <article v-if="entry" class="mx-auto max-w-3xl px-4 py-6 lg:px-8">
+        <div
+            ref="scroller"
+            class="reader-article min-h-0 flex-1 overflow-y-auto"
+            :data-size="ui.reading.size"
+            :data-font="ui.reading.font"
+            :data-width="ui.reading.width"
+            :data-theme="ui.reading.theme"
+        >
+            <article
+                v-if="entry"
+                class="reader-measure mx-auto px-4 py-6 lg:px-8"
+            >
                 <div class="text-sm text-muted-foreground">{{ feedTitle }}</div>
                 <h1 class="mt-1 text-2xl leading-tight font-bold text-balance">
                     <a
@@ -351,6 +369,18 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                     <time :datetime="entry.published_at">
                         {{ formatLong(entry.published_at) }}
                     </time>
+                    <template v-if="detail?.content_html">
+                        ·
+                        {{
+                            $tChoice(
+                                ':count min read|:count min read',
+                                minutes,
+                                {
+                                    count: String(minutes),
+                                },
+                            )
+                        }}
+                    </template>
                 </p>
                 <TagEditor :entry="entry" />
 

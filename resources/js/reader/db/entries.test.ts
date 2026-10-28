@@ -142,9 +142,9 @@ describe('prune', () => {
         });
 
         expect(
-            (
-                (await db.entries.toCollection().primaryKeys()) as number[]
-            ).sort((a, b) => a - b),
+            ((await db.entries.toCollection().primaryKeys()) as number[]).sort(
+                (a, b) => a - b,
+            ),
         ).toEqual([2, 3, 5]);
     });
 });

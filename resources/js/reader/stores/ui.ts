@@ -3,6 +3,13 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { ViewMode } from '../api/types';
 
+export type ReadingSettings = {
+    size: 's' | 'm' | 'l' | 'xl';
+    font: 'sans' | 'serif';
+    width: 'narrow' | 'normal' | 'wide';
+    theme: 'default' | 'sepia';
+};
+
 /**
  * Per-device view preferences (localStorage) and transient UI state.
  */
@@ -19,6 +26,12 @@ export const useUiStore = defineStore('ui', () => {
     const viewMode = useLocalStorage<ViewMode>('reader.viewMode', 'list');
     /** Prefetch article images for offline reading only on Wi-Fi. */
     const imagesOnWifiOnly = useLocalStorage('reader.imagesOnWifiOnly', true);
+    /** Article typography on this device. */
+    const reading = useLocalStorage<ReadingSettings>(
+        'reader.reading',
+        { size: 'm', font: 'sans', width: 'normal', theme: 'default' },
+        { mergeDefaults: true },
+    );
     const collapsedFolders = useLocalStorage<number[]>(
         'reader.collapsedFolders',
         [],
@@ -37,6 +50,7 @@ export const useUiStore = defineStore('ui', () => {
         order,
         viewMode,
         imagesOnWifiOnly,
+        reading,
         collapsedFolders,
         toggleFolder,
     };
