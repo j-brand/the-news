@@ -17,15 +17,19 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchEntry } from '../api/client';
 import type { Entry, EntryDetail } from '../api/types';
+import { db } from '../db/schema';
+import { displayHtml } from '../lib/content';
 import { formatLong } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
+import { useSyncStore } from '../stores/sync';
 
 const route = useRoute();
 const router = useRouter();
 const entries = useEntriesStore();
 const navigation = useNavigationStore();
+const sync = useSyncStore();
 
 const entryId = computed(() => Number(route.params.entryId));
 const detail = ref<EntryDetail | null>(null);
@@ -47,6 +51,9 @@ const index = computed(() =>
     entries.entries.findIndex((e) => e.id === entryId.value),
 );
 const canShare = typeof navigator.share === 'function';
+const contentHtml = computed(() =>
+    detail.value?.content_html ? displayHtml(detail.value.content_html) : null,
+);
 
 watch(
     entryId,
@@ -63,7 +70,9 @@ watch(
         }
 
         try {
-            const fetched = await fetchEntry(id);
+            // Offline store first; the server only for entries not kept offline.
+            const stored = await db.entries.get(id);
+            const fetched = stored?.has_content ? stored : await fetchEntry(id);
 
             if (id !== entryId.value) {
                 return;
@@ -281,9 +290,9 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                 </div>
                 <!-- Sanitized on the server (ContentSanitizer), images via the proxy. -->
                 <div
-                    v-else-if="detail?.content_html"
+                    v-else-if="contentHtml"
                     class="entry-content mt-6"
-                    v-html="detail.content_html"
+                    v-html="contentHtml"
                 />
                 <p v-else-if="entry.summary" class="mt-6">
                     {{ entry.summary }}
@@ -294,7 +303,11 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                 v-if="failed"
                 class="px-4 py-12 text-center text-sm text-muted-foreground"
             >
-                {{ $t('Could not load the article.') }}
+                {{
+                    sync.online
+                        ? $t('Could not load the article.')
+                        : $t('This article is not available offline.')
+                }}
             </div>
         </div>
     </div>

@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
@@ -33,6 +34,23 @@ export default defineConfig({
         }),
         wayfinder({
             formVariants: true,
+        }),
+        VitePWA({
+            strategies: 'injectManifest',
+            srcDir: 'resources/js',
+            filename: 'sw.ts',
+            injectRegister: false,
+            base: '/',
+            scope: '/',
+            buildBase: '/build/',
+            manifest: false,
+            injectManifest: {
+                globDirectory: 'public/build',
+                globPatterns: ['**/*.{js,css,woff2}'],
+                // Served as /sw.js (scope /), so precache URLs need the build prefix.
+                modifyURLPrefix: { '': '/build/' },
+                rollupFormat: 'iife',
+            },
         }),
     ]),
     server: {

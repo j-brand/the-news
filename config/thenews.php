@@ -35,6 +35,15 @@ return [
         'max_page_size' => 100,
     ],
 
+    // What the PWA keeps for offline reading (see App\Services\Sync\PullService).
+    'offline' => [
+        'unread_limit' => 2000,
+        'saved_limit' => 1000,
+        'read_days' => 7,
+        'sync_page_size' => 1000,
+        'content_batch_size' => 100,
+    ],
+
     'images' => [
         // Upper bound for a single image fetched through the image proxy.
         'max_bytes' => 5 * 1024 * 1024,

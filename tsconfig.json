@@ -123,5 +123,7 @@
         "resources/js/**/*.d.ts",
         "resources/js/**/*.tsx",
         "resources/js/**/*.vue"
-    ]
+    ],
+    /* The service worker has its own lib (WebWorker), see tsconfig.sw.json. */
+    "exclude": ["resources/js/sw.ts"]
 }

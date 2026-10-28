@@ -1,39 +1,64 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, ref } from 'vue';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
+import { login } from '@/routes';
 import ReaderDrawer from './components/ReaderDrawer.vue';
+import { useEntriesStore } from './stores/entries';
 import { useNavigationStore } from './stores/navigation';
+import { useSyncStore } from './stores/sync';
 import { useUiStore } from './stores/ui';
 
 const navigation = useNavigationStore();
+const entries = useEntriesStore();
+const sync = useSyncStore();
 const ui = useUiStore();
+/** Lists need the subscriptions to filter, so they wait for them. */
+const ready = ref(false);
 
-onMounted(() => {
-    void navigation.load();
+onMounted(async () => {
+    sync.onSynced(() => void entries.refreshAfterSync());
+    await navigation.load().catch(() => {});
+    ready.value = true;
+    await sync.init();
 });
 </script>
 
 <template>
-    <div class="flex h-dvh overflow-hidden bg-background text-foreground">
-        <aside
-            class="hidden w-72 shrink-0 border-r border-border bg-sidebar lg:flex"
+    <div
+        class="flex h-dvh flex-col overflow-hidden bg-background text-foreground"
+    >
+        <div
+            v-if="sync.sessionExpired"
+            class="flex shrink-0 items-center justify-center gap-2 bg-amber-500 px-4 py-2 text-sm text-black"
+            role="alert"
         >
-            <ReaderDrawer />
-        </aside>
+            {{ $t('Your session has expired. Unsent changes are kept.') }}
+            <a :href="login.url()" class="font-semibold underline">
+                {{ $t('Log in') }}
+            </a>
+        </div>
 
-        <Sheet v-model:open="ui.drawerOpen">
-            <SheetContent side="left" class="w-[85vw] max-w-80 gap-0 p-0">
-                <SheetTitle class="sr-only">{{
-                    $t('Navigation menu')
-                }}</SheetTitle>
-                <ReaderDrawer @navigate="ui.drawerOpen = false" />
-            </SheetContent>
-        </Sheet>
+        <div class="flex min-h-0 flex-1">
+            <aside
+                class="hidden w-72 shrink-0 border-r border-border bg-sidebar lg:flex"
+            >
+                <ReaderDrawer />
+            </aside>
 
-        <main class="flex min-w-0 flex-1">
-            <RouterView />
-        </main>
+            <Sheet v-model:open="ui.drawerOpen">
+                <SheetContent side="left" class="w-[85vw] max-w-80 gap-0 p-0">
+                    <SheetTitle class="sr-only">{{
+                        $t('Navigation menu')
+                    }}</SheetTitle>
+                    <ReaderDrawer @navigate="ui.drawerOpen = false" />
+                </SheetContent>
+            </Sheet>
+
+            <main class="flex min-w-0 flex-1">
+                <RouterView v-if="ready" />
+            </main>
+        </div>
 
         <Toaster position="bottom-center" />
     </div>

@@ -13,6 +13,8 @@ export const useUiStore = defineStore('ui', () => {
         'reader.order',
         'newest',
     );
+    /** Prefetch article images for offline reading only on Wi-Fi. */
+    const imagesOnWifiOnly = useLocalStorage('reader.imagesOnWifiOnly', true);
     const collapsedFolders = useLocalStorage<number[]>(
         'reader.collapsedFolders',
         [],
@@ -24,5 +26,12 @@ export const useUiStore = defineStore('ui', () => {
             : [...collapsedFolders.value, folderId];
     }
 
-    return { drawerOpen, showRead, order, collapsedFolders, toggleFolder };
+    return {
+        drawerOpen,
+        showRead,
+        order,
+        imagesOnWifiOnly,
+        collapsedFolders,
+        toggleFolder,
+    };
 });

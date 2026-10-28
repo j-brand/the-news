@@ -6,7 +6,7 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 
 ## Architektur
 
-- `/` und `/r/*`: Reader-SPA (Vue 3, vue-router, Pinia, ab Phase 3 Dexie/IndexedDB) in `resources/js/reader/`, eigener Vite-Entry `reader/main.ts`, Shell `reader.blade.php`. Bewusst **kein** Inertia; Inertia-Visits auf den Reader werden per `Inertia::location()` zu vollen Seitenaufrufen.
+- `/` und `/r/*`: Reader-SPA (Vue 3, vue-router, Pinia, Dexie/IndexedDB) in `resources/js/reader/`, eigener Vite-Entry `reader/main.ts`, Shell `reader.blade.php`. Offline-first: Listen lesen aus Dexie, Änderungen gehen in die Outbox (`reader/sync/outbox.ts`), `stores/sync.ts` synchronisiert (`/api/v1/sync`, xid8-Cursor, siehe `PullService`). Bewusst **kein** Inertia; Inertia-Visits auf den Reader werden per `Inertia::location()` zu vollen Seitenaufrufen.
 - Login, 2FA, Passkeys, Profil: Inertia-Seiten aus dem Vue Starter Kit (Fortify).
 - `/admin`: Filament 5 für die Verwaltung (Feeds, Ordner, Regeln, Einstellungen). Gleicher `web`-Guard; der Filament-Login leitet auf `/login` um.
 - JSON-API für den Reader unter `/api/v1`, Session-Auth mit `X-XSRF-TOKEN`, ohne Sanctum.
@@ -20,6 +20,7 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 - Paketmanager fürs Frontend ist pnpm.
 - Vor dem Commit: `vendor/bin/sail composer test` (Pint, PHPStan, Pest).
 - Ausgehende HTTP-Requests auf benutzergesteuerte URLs immer über den zentralen `SafeHttpClient` (SSRF-Schutz). Dort nie die Guzzle-Option `stream` setzen: Der Stream-Handler verwirft das IP-Pinning per `CURLOPT_RESOLVE`, und `Http::fake()` verdeckt das in Tests.
+- Service Worker: `resources/js/sw.ts` (Workbox, `vite-plugin-pwa` mit `injectManifest`), eigene `tsconfig.sw.json` mit WebWorker-Lib, darf nichts DOM-Abhängiges importieren (auch keine Wayfinder-Helfer). Registriert wird er nur im Production-Build; PWA und Offline daher immer mit `vendor/bin/sail pnpm run build` testen, nicht mit dem Dev-Server. Schemaänderungen am Dexie-Store brauchen eine neue `version()` in `reader/db/schema.ts`.
 - Bild-URLs werden mit der Original-URL gespeichert und erst bei der Ausgabe (API-Resources) über `ImageProxy` auf `/img/{sig}/{url}` umgeschrieben. Die Proxy-Route liegt bewusst außerhalb der `web`-Gruppe (keine Session/Cookies, cachebar).
 - Neue Übersetzungs-Keys (englisch) in `lang/de.json` eintragen; `tests/Feature/TranslationsTest.php` schlägt sonst fehl.
 - Tests: Feature-Tests blockieren echte HTTP-Requests (`Http::preventStrayRequests`) und lösen jeden Host auf eine öffentliche IP auf (`Tests\Support\StaticHostResolver`). Fixtures liegen in `tests/Fixtures`; Inhalt per `fixtureBody('feeds/rss2.xml')` (Pests `fixture()` liefert nur den Pfad).

@@ -1,7 +1,8 @@
 import BootstrapController from '@/actions/App/Http/Controllers/Api/V1/BootstrapController';
 import EntryController from '@/actions/App/Http/Controllers/Api/V1/EntryController';
 import MutationController from '@/actions/App/Http/Controllers/Api/V1/MutationController';
-import { login, logout } from '@/routes';
+import SyncController from '@/actions/App/Http/Controllers/Api/V1/SyncController';
+import { logout } from '@/routes';
 import type {
     Bootstrap,
     EntryDetail,
@@ -9,15 +10,20 @@ import type {
     ListScope,
     Mutation,
     MutationResult,
+    SyncPage,
 } from './types';
+import { ApiError } from './errors';
 
-export class ApiError extends Error {
-    constructor(public readonly status: number) {
-        super(`API request failed with status ${status}`);
-    }
+export { ApiError };
+
+let sessionExpiredHandler: () => void = () => {};
+
+/** Called when the session or CSRF token expired (401/419). */
+export function onSessionExpired(handler: () => void): void {
+    sessionExpiredHandler = handler;
 }
 
-function xsrfToken(): string {
+export function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
 
     return match ? decodeURIComponent(match[1]) : '';
@@ -25,8 +31,8 @@ function xsrfToken(): string {
 
 /**
  * Session-authenticated JSON request. An expired session (401) or CSRF token
- * (419) sends the user to the login page; phase 3 replaces this with a banner
- * so the offline outbox survives.
+ * (419) does not redirect: the reader shows a banner and keeps its outbox
+ * until the user has signed in again.
  */
 async function request<T>(
     url: string,
@@ -44,7 +50,7 @@ async function request<T>(
     });
 
     if (response.status === 401 || response.status === 419) {
-        window.location.assign(login.url());
+        sessionExpiredHandler();
     }
 
     if (!response.ok) {
@@ -79,6 +85,26 @@ export async function fetchEntry(id: number): Promise<EntryDetail> {
     );
 
     return response.data;
+}
+
+export async function fetchEntryBatch(ids: number[]): Promise<EntryDetail[]> {
+    const response = await request<{ data: EntryDetail[] }>(
+        EntryController.batch.url(),
+        { method: 'POST', body: JSON.stringify({ ids }) },
+    );
+
+    return response.data;
+}
+
+export function fetchSync(
+    cursor: string | null,
+    page: string | null,
+): Promise<SyncPage> {
+    return request(
+        SyncController.url({
+            query: { cursor: cursor ?? undefined, page: page ?? undefined },
+        }),
+    );
 }
 
 export function sendMutations(mutations: Mutation[]): Promise<MutationResult> {

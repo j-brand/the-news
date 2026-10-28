@@ -31,6 +31,7 @@ export type Counts = {
 
 export type Bootstrap = {
     user: {
+        id: number;
         name: string;
         timezone: string;
         settings: Record<string, unknown>;
@@ -38,6 +39,11 @@ export type Bootstrap = {
     folders: Folder[];
     subscriptions: Subscription[];
     counts: Counts;
+    offline: {
+        unread_limit: number;
+        saved_limit: number;
+        read_days: number;
+    };
     server_time: string;
 };
 
@@ -54,6 +60,8 @@ export type Entry = {
     is_read: boolean;
     is_starred: boolean;
     is_read_later: boolean;
+    read_changed_at: string | null;
+    content_rev: number;
 };
 
 export type EntryDetail = Entry & {
@@ -87,4 +95,29 @@ export type MutationResult = {
     applied: string[];
     skipped: string[];
     counts: Counts;
+};
+
+/** One row of `GET /sync`: the state of an entry, without content. */
+export type EntryState = Pick<
+    Entry,
+    | 'id'
+    | 'feed_id'
+    | 'published_at'
+    | 'is_read'
+    | 'is_starred'
+    | 'is_read_later'
+    | 'read_changed_at'
+    | 'content_rev'
+> & {
+    /** False: the entry no longer belongs on the device. */
+    offline: boolean;
+};
+
+export type SyncPage = {
+    states: EntryState[];
+    next_page: string | null;
+    cursor: string;
+    high_water_mark: number;
+    /** Only on the last page. */
+    bootstrap?: Bootstrap;
 };

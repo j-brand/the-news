@@ -20,13 +20,16 @@ import { home } from '@/routes';
 import { edit as profileEdit } from '@/routes/profile';
 import { signOut } from '../api/client';
 import { useNavigationStore } from '../stores/navigation';
+import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
 import DrawerLink from './DrawerLink.vue';
+import SyncStatus from './SyncStatus.vue';
 
 const emit = defineEmits<{ navigate: [] }>();
 
 const navigation = useNavigationStore();
 const ui = useUiStore();
+const sync = useSyncStore();
 const { appearance, updateAppearance } = useAppearance();
 
 const nextAppearance = computed(
@@ -43,6 +46,7 @@ const unfiled = computed(
 );
 
 async function logOut(): Promise<void> {
+    await sync.clearLocalData();
     await signOut();
     window.location.assign(home.url());
 }
@@ -169,6 +173,7 @@ async function logOut(): Promise<void> {
             </p>
         </div>
 
+        <SyncStatus class="border-t border-border" />
         <div class="border-t border-border px-2 py-2 text-sm">
             <button
                 type="button"

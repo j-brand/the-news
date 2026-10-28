@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Menu, RotateCw } from '@lucide/vue';
+import { CloudOff, Menu, RotateCw } from '@lucide/vue';
 import { useTitle } from '@vueuse/core';
 import { trans } from 'laravel-vue-i18n';
 import { computed, watch } from 'vue';
@@ -11,12 +11,14 @@ import ListMenu from '../components/ListMenu.vue';
 import { scopeFromRoute } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
+import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
 
 const route = useRoute();
 const entries = useEntriesStore();
 const navigation = useNavigationStore();
 const ui = useUiStore();
+const sync = useSyncStore();
 
 const scope = computed(() => scopeFromRoute(route, ui.showRead));
 const isFeedOrFolder = computed(
@@ -67,9 +69,9 @@ watch(
     () => void entries.open(scope.value, true),
 );
 
-function refresh(): void {
-    void navigation.load();
-    void entries.open(scope.value, true);
+async function refresh(): Promise<void> {
+    await sync.sync();
+    await entries.open(scope.value, true);
 }
 </script>
 
@@ -99,13 +101,23 @@ function refresh(): void {
                         {{ count }}
                     </span>
                 </h1>
+                <CloudOff
+                    v-if="!sync.online"
+                    class="size-4 text-muted-foreground"
+                    :aria-label="$t('Offline')"
+                />
                 <Button
+                    v-else
                     variant="ghost"
                     size="icon"
                     :aria-label="$t('Refresh')"
                     @click="refresh"
                 >
-                    <RotateCw :class="{ 'animate-spin': entries.loading }" />
+                    <RotateCw
+                        :class="{
+                            'animate-spin': entries.loading || sync.running,
+                        }"
+                    />
                 </Button>
                 <ListMenu :can-show-read="isFeedOrFolder" />
             </header>

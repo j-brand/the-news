@@ -28,3 +28,27 @@ test('an entry delivered only to another user returns 404', function () {
         ->getJson(route('api.v1.entries.show', $userEntry->entry_id))
         ->assertNotFound();
 });
+
+test('the batch endpoint returns content only for entries delivered to the user', function () {
+    $user = User::factory()->create();
+    $mine = deliver($user, Subscription::factory()->for($user)->create()->feed, ['content_html' => '<p>Mein Text</p>']);
+    $owner = User::factory()->create();
+    $foreign = deliver($owner, Subscription::factory()->for($owner)->create()->feed);
+
+    $response = $this->actingAs($user)
+        ->postJson(route('api.v1.entries.batch'), ['ids' => [$mine->entry_id, $foreign->entry_id]])
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $mine->entry_id);
+
+    expect($response->json('data.0.content_html'))->toBe('<p>Mein Text</p>');
+});
+
+test('the batch endpoint rejects more ids than one batch allows', function () {
+    config(['thenews.offline.content_batch_size' => 2]);
+
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('api.v1.entries.batch'), ['ids' => [1, 2, 3]])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('ids');
+});

@@ -1,0 +1,325 @@
+import { useDocumentVisibility, useIntervalFn, useOnline } from '@vueuse/core';
+import { defineStore } from 'pinia';
+import { ref, watch } from 'vue';
+import {
+    ApiError,
+    fetchEntryBatch,
+    fetchSync,
+    onSessionExpired,
+    sendMutations,
+    xsrfToken,
+} from '../api/client';
+import {
+    applyStates,
+    idsWithoutContent,
+    prune,
+    storeContent,
+} from '../db/entries';
+import { db, getMeta, setMeta } from '../db/schema';
+import { imageUrls } from '../lib/content';
+import { isServiceWorkerActive, requestBackgroundSync } from '../lib/pwa';
+import { flushOutbox, pendingCount, pendingEntryIds } from '../sync/outbox';
+import { useNavigationStore } from './navigation';
+import { useUiStore } from './ui';
+
+/** Images prefetched for offline reading stop at this storage usage. */
+const IMAGE_BUDGET_BYTES = 300 * 1024 * 1024;
+const SYNC_INTERVAL_MS = 5 * 60 * 1000;
+const CONTENT_BATCH_SIZE = 100;
+
+type NetworkInformation = { type?: string };
+
+/**
+ * Offline sync: send the outbox first, then pull changed states, fetch the
+ * content of new entries, prune the store and prefetch images.
+ *
+ * Runs on start, when the app becomes visible or comes online, every five
+ * minutes, and (outbox only) shortly after each local change.
+ */
+export const useSyncStore = defineStore('sync', () => {
+    const navigation = useNavigationStore();
+    const ui = useUiStore();
+    const online = useOnline();
+    const visibility = useDocumentVisibility();
+
+    const running = ref(false);
+    const failed = ref(false);
+    const sessionExpired = ref(false);
+    const lastSyncAt = ref<string | null>(null);
+    const pending = ref(0);
+    const storedEntries = ref(0);
+    const storage = ref<{ usage: number; persisted: boolean } | null>(null);
+
+    const syncedListeners = new Set<() => void>();
+    let queue: Promise<unknown> = Promise.resolve();
+    let currentSync: Promise<void> | null = null;
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    let prefetching = false;
+
+    /** Runs jobs one after another, so a flush never overlaps a sync. */
+    function exclusive<T>(job: () => Promise<T>): Promise<T> {
+        const run = queue.then(job, job);
+        queue = run.catch(() => {});
+
+        return run;
+    }
+
+    function onSynced(listener: () => void): void {
+        syncedListeners.add(listener);
+    }
+
+    async function init(): Promise<void> {
+        onSessionExpired(() => (sessionExpired.value = true));
+        lastSyncAt.value = (await getMeta('lastSyncAt')) ?? null;
+        await refreshStatus();
+
+        watch(online, (isOnline) => isOnline && void sync());
+        watch(visibility, (state) => state === 'visible' && void sync());
+        useIntervalFn(() => {
+            if (visibility.value === 'visible') {
+                void sync();
+            }
+        }, SYNC_INTERVAL_MS);
+
+        void sync();
+    }
+
+    function sync(): Promise<void> {
+        currentSync ??= exclusive(run).finally(() => (currentSync = null));
+
+        return currentSync;
+    }
+
+    /** Send queued changes soon (debounced), without a full pull. */
+    function flushSoon(): void {
+        clearTimeout(flushTimer);
+        flushTimer = setTimeout(() => void exclusive(flush), 800);
+        void refreshStatus();
+    }
+
+    async function flush(): Promise<void> {
+        if (!online.value) {
+            await requestBackgroundSync();
+
+            return;
+        }
+
+        try {
+            await sendOutbox();
+        } catch (error) {
+            handleError(error);
+            await requestBackgroundSync();
+        } finally {
+            await refreshStatus();
+        }
+    }
+
+    async function run(): Promise<void> {
+        if (!online.value) {
+            return;
+        }
+
+        running.value = true;
+        failed.value = false;
+
+        try {
+            await setMeta('xsrf', xsrfToken());
+            await sendOutbox();
+            await pull();
+            // Prune before fetching content: no downloads for entries beyond the limits.
+            await prune(navigation.subscribedFeeds, await pendingEntryIds(), {
+                unread: navigation.offlineLimits.unread_limit,
+                saved: navigation.offlineLimits.saved_limit,
+                readDays: navigation.offlineLimits.read_days,
+            });
+            await fetchContent();
+
+            sessionExpired.value = false;
+            lastSyncAt.value = new Date().toISOString();
+            await setMeta('lastSyncAt', lastSyncAt.value);
+            syncedListeners.forEach((listener) => listener());
+
+            void prefetchImages();
+            void requestPersistentStorage();
+        } catch (error) {
+            handleError(error);
+        } finally {
+            running.value = false;
+            await refreshStatus();
+        }
+    }
+
+    async function sendOutbox(): Promise<void> {
+        const result = await flushOutbox(sendMutations);
+
+        if (result) {
+            await navigation.applyCounts(result.counts);
+        }
+    }
+
+    async function pull(): Promise<void> {
+        let cursor = (await getMeta('cursor')) ?? null;
+        let page: string | null = null;
+
+        for (;;) {
+            const response = await fetchSync(cursor, page);
+            await applyStates(response.states, await pendingEntryIds());
+
+            if (response.next_page !== null) {
+                page = response.next_page;
+
+                continue;
+            }
+
+            const bootstrap = response.bootstrap;
+
+            if (!bootstrap) {
+                return;
+            }
+
+            // Someone else signed in on this device: start over with their data.
+            const knownUser = await getMeta('userId');
+            if (knownUser !== undefined && knownUser !== bootstrap.user.id) {
+                await clearLocalData();
+                await setMeta('userId', bootstrap.user.id);
+                cursor = null;
+                page = null;
+
+                continue;
+            }
+
+            await setMeta('userId', bootstrap.user.id);
+            await setMeta('cursor', response.cursor);
+            await setMeta('highWaterMark', response.high_water_mark);
+            await navigation.applyBootstrap(bootstrap);
+
+            return;
+        }
+    }
+
+    async function fetchContent(): Promise<void> {
+        const ids = await idsWithoutContent();
+
+        for (let i = 0; i < ids.length; i += CONTENT_BATCH_SIZE) {
+            const chunk = ids.slice(i, i + CONTENT_BATCH_SIZE);
+            const details = await fetchEntryBatch(chunk);
+            await storeContent(details);
+
+            // Not returned: no longer delivered to the user.
+            const returned = new Set(details.map((d) => d.id));
+            await db.entries.bulkDelete(
+                chunk.filter((id) => !returned.has(id)),
+            );
+        }
+    }
+
+    function imagePrefetchAllowed(): boolean {
+        if (!isServiceWorkerActive()) {
+            return false;
+        }
+
+        const connection = (
+            navigator as Navigator & { connection?: NetworkInformation }
+        ).connection;
+
+        // Desktop browsers do not report the connection type.
+        return (
+            !ui.imagesOnWifiOnly ||
+            connection?.type === undefined ||
+            ['wifi', 'ethernet'].includes(connection.type)
+        );
+    }
+
+    /**
+     * Loads the images of stored articles once, so the service worker caches
+     * them (CacheFirst on /img/*) for offline reading.
+     */
+    async function prefetchImages(): Promise<void> {
+        if (prefetching || !imagePrefetchAllowed()) {
+            return;
+        }
+
+        prefetching = true;
+
+        try {
+            const todo = await db.entries
+                .filter((e) => e.has_content && !e.images_cached)
+                .toArray();
+
+            for (const entry of todo) {
+                const estimate = await navigator.storage?.estimate();
+
+                if (
+                    !online.value ||
+                    (estimate?.usage ?? 0) > IMAGE_BUDGET_BYTES
+                ) {
+                    break;
+                }
+
+                await Promise.allSettled(
+                    imageUrls(entry.content_html).map((url) => fetch(url)),
+                );
+                await db.entries.update(entry.id, { images_cached: true });
+            }
+        } finally {
+            prefetching = false;
+            await refreshStatus();
+        }
+    }
+
+    async function requestPersistentStorage(): Promise<void> {
+        if (
+            navigator.storage?.persist &&
+            !(await navigator.storage.persisted())
+        ) {
+            await navigator.storage.persist();
+        }
+    }
+
+    async function refreshStatus(): Promise<void> {
+        pending.value = await pendingCount();
+        storedEntries.value = await db.entries.count();
+
+        if (navigator.storage?.estimate) {
+            const estimate = await navigator.storage.estimate();
+            storage.value = {
+                usage: estimate.usage ?? 0,
+                persisted: (await navigator.storage.persisted?.()) ?? false,
+            };
+        }
+    }
+
+    function handleError(error: unknown): void {
+        if (error instanceof ApiError && [401, 419].includes(error.status)) {
+            sessionExpired.value = true;
+        } else {
+            failed.value = true;
+            console.warn('Sync failed', error);
+        }
+    }
+
+    /** On sign-out or user change: nothing of the previous user stays. */
+    async function clearLocalData(): Promise<void> {
+        await db.transaction('rw', db.entries, db.outbox, db.meta, async () => {
+            await db.entries.clear();
+            await db.outbox.clear();
+            await db.meta.clear();
+        });
+    }
+
+    return {
+        online,
+        running,
+        failed,
+        sessionExpired,
+        lastSyncAt,
+        pending,
+        storedEntries,
+        storage,
+        init,
+        sync,
+        flushSoon,
+        onSynced,
+        clearLocalData,
+    };
+});

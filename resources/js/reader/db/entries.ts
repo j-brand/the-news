@@ -1,0 +1,225 @@
+import Dexie from 'dexie';
+import type { Entry, EntryDetail, EntryState, ListScope } from '../api/types';
+import { db } from './schema';
+import type { StoredEntry } from './schema';
+
+/** Which feeds a scope covers; built from the subscriptions. */
+export type FeedContext = {
+    subscribedFeeds: Set<number>;
+    feedsOfFolder: (folderId: number) => Set<number>;
+};
+
+/** Keyset position: the last listed entry. */
+export type ListPosition = Pick<Entry, 'published_at' | 'id'>;
+
+/** Same rules as the server's EntryQuery::scope(). */
+export function matchesScope(
+    entry: Entry,
+    scope: ListScope,
+    context: FeedContext,
+): boolean {
+    switch (scope.view) {
+        case 'unread':
+            if (entry.is_read) {
+                return false;
+            }
+            break;
+        case 'starred':
+            if (!entry.is_starred) {
+                return false;
+            }
+            break;
+        case 'later':
+            if (!entry.is_read_later) {
+                return false;
+            }
+            break;
+    }
+
+    if (
+        (scope.view === 'all' || scope.view === 'unread') &&
+        !context.subscribedFeeds.has(entry.feed_id)
+    ) {
+        return false;
+    }
+
+    if (scope.feed_id !== undefined && entry.feed_id !== scope.feed_id) {
+        return false;
+    }
+
+    return (
+        scope.folder_id === undefined ||
+        context.feedsOfFolder(scope.folder_id).has(entry.feed_id)
+    );
+}
+
+/**
+ * A page of a list from the offline store, in (published_at, id) order.
+ */
+export async function listLocal(
+    scope: ListScope,
+    context: FeedContext,
+    options: { after?: ListPosition; limit: number; oldestFirst: boolean },
+): Promise<StoredEntry[]> {
+    const index = db.entries.where('[published_at+id]');
+    const { after, oldestFirst } = options;
+
+    const range = after
+        ? oldestFirst
+            ? index.above([after.published_at, after.id])
+            : index.below([after.published_at, after.id])
+        : index.between(
+              [Dexie.minKey, Dexie.minKey],
+              [Dexie.maxKey, Dexie.maxKey],
+          );
+
+    return (oldestFirst ? range : range.reverse())
+        .filter((e) => e.has_content && matchesScope(e, scope, context))
+        .limit(options.limit)
+        .toArray();
+}
+
+/**
+ * Applies pulled states. Entries the server no longer wants on the device are
+ * removed; flags of entries with queued local changes are left alone.
+ */
+export async function applyStates(
+    states: EntryState[],
+    pending: Set<number>,
+): Promise<void> {
+    await db.transaction('rw', db.entries, async () => {
+        const existing = await db.entries.bulkGet(states.map((s) => s.id));
+        const puts: StoredEntry[] = [];
+        const deletes: number[] = [];
+
+        states.forEach((state, i) => {
+            const local = existing[i];
+
+            if (!state.offline) {
+                if (local && !pending.has(state.id)) {
+                    deletes.push(state.id);
+                }
+
+                return;
+            }
+
+            const flags = pending.has(state.id)
+                ? {}
+                : {
+                      is_read: state.is_read,
+                      is_starred: state.is_starred,
+                      is_read_later: state.is_read_later,
+                      read_changed_at: state.read_changed_at,
+                  };
+
+            if (local) {
+                puts.push({
+                    ...local,
+                    ...flags,
+                    published_at: state.published_at,
+                    content_rev: state.content_rev,
+                    // Content changed on the server: fetch it again.
+                    has_content:
+                        local.has_content &&
+                        local.content_rev === state.content_rev,
+                });
+
+                return;
+            }
+
+            puts.push({
+                id: state.id,
+                feed_id: state.feed_id,
+                published_at: state.published_at,
+                is_read: state.is_read,
+                is_starred: state.is_starred,
+                is_read_later: state.is_read_later,
+                read_changed_at: state.read_changed_at,
+                content_rev: state.content_rev,
+                feed_title: '',
+                title: null,
+                url: null,
+                author: null,
+                summary: null,
+                thumbnail_url: null,
+                content_html: null,
+                has_content: false,
+                images_cached: false,
+            });
+        });
+
+        await db.entries.bulkPut(puts);
+        await db.entries.bulkDelete(deletes);
+    });
+}
+
+export async function idsWithoutContent(): Promise<number[]> {
+    const rows = await db.entries.filter((e) => !e.has_content).toArray();
+
+    return rows.map((e) => e.id);
+}
+
+/** Fills in content from the batch endpoint; flags stay as they are locally. */
+export async function storeContent(details: EntryDetail[]): Promise<void> {
+    await db.transaction('rw', db.entries, async () => {
+        for (const detail of details) {
+            await db.entries.update(detail.id, {
+                feed_title: detail.feed_title,
+                title: detail.title,
+                url: detail.url,
+                author: detail.author,
+                summary: detail.summary,
+                thumbnail_url: detail.thumbnail_url,
+                content_html: detail.content_html,
+                content_rev: detail.content_rev,
+                has_content: true,
+                images_cached: false,
+            });
+        }
+    });
+}
+
+/**
+ * Keeps the offline set within its limits: newest unread entries of
+ * subscribed feeds, newest starred/read-later entries, entries read recently,
+ * and anything with a queued change.
+ */
+export async function prune(
+    subscribedFeeds: Set<number>,
+    pending: Set<number>,
+    limits: { unread: number; saved: number; readDays: number },
+): Promise<void> {
+    const readCutoff = new Date(
+        Date.now() - limits.readDays * 86400_000,
+    ).toISOString();
+    const keep = new Set(pending);
+    let unread = 0;
+    let saved = 0;
+
+    // Newest first, so the limits keep the most recent entries.
+    await db.entries
+        .orderBy('[published_at+id]')
+        .reverse()
+        .each((e) => {
+            if ((e.is_starred || e.is_read_later) && saved < limits.saved) {
+                saved++;
+                keep.add(e.id);
+            }
+
+            if (
+                !e.is_read &&
+                subscribedFeeds.has(e.feed_id) &&
+                unread < limits.unread
+            ) {
+                unread++;
+                keep.add(e.id);
+            }
+
+            if (e.is_read && (e.read_changed_at ?? '') > readCutoff) {
+                keep.add(e.id);
+            }
+        });
+
+    const all = (await db.entries.toCollection().primaryKeys()) as number[];
+    await db.entries.bulkDelete(all.filter((id) => !keep.has(id)));
+}

@@ -1,27 +1,66 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, toRaw } from 'vue';
 import { fetchBootstrap } from '../api/client';
-import type { Counts, Folder, ListScope, Subscription } from '../api/types';
+import type { Bootstrap, ListScope, Subscription } from '../api/types';
+import type { FeedContext } from '../db/entries';
+import { getMeta, setMeta } from '../db/schema';
 
 /**
- * Folders, subscriptions and counters for the drawer, loaded from `bootstrap`.
+ * Folders, subscriptions and counters for the drawer. Persisted in the
+ * offline store and refreshed by every sync.
  */
 export const useNavigationStore = defineStore('navigation', () => {
-    const loaded = ref(false);
-    const folders = ref<Folder[]>([]);
-    const subscriptions = ref<Subscription[]>([]);
-    const counts = ref<Counts>({ unread: {}, starred: 0, read_later: 0 });
+    const bootstrap = ref<Bootstrap | null>(null);
 
+    const loaded = computed(() => bootstrap.value !== null);
+    const folders = computed(() => bootstrap.value?.folders ?? []);
+    const subscriptions = computed(() => bootstrap.value?.subscriptions ?? []);
+    const counts = computed(
+        () =>
+            bootstrap.value?.counts ?? {
+                unread: {},
+                starred: 0,
+                read_later: 0,
+            },
+    );
+    const offlineLimits = computed(
+        () =>
+            bootstrap.value?.offline ?? {
+                unread_limit: 2000,
+                saved_limit: 1000,
+                read_days: 7,
+            },
+    );
+
+    /** From the offline store; from the server only on the very first start. */
     async function load(): Promise<void> {
-        const data = await fetchBootstrap();
-        folders.value = data.folders;
-        subscriptions.value = data.subscriptions;
-        counts.value = data.counts;
-        loaded.value = true;
+        const stored = await getMeta('bootstrap');
+
+        if (stored) {
+            bootstrap.value = stored;
+
+            return;
+        }
+
+        await applyBootstrap(await fetchBootstrap());
     }
 
-    function applyCounts(fresh: Counts): void {
-        counts.value = fresh;
+    async function applyBootstrap(fresh: Bootstrap): Promise<void> {
+        bootstrap.value = fresh;
+        await persist();
+    }
+
+    async function applyCounts(fresh: Bootstrap['counts']): Promise<void> {
+        if (bootstrap.value) {
+            bootstrap.value.counts = fresh;
+            await persist();
+        }
+    }
+
+    function persist(): Promise<void> {
+        return bootstrap.value
+            ? setMeta('bootstrap', structuredClone(toRaw(bootstrap.value)))
+            : Promise.resolve();
     }
 
     const byTitle = (a: Subscription, b: Subscription) =>
@@ -38,6 +77,21 @@ export const useNavigationStore = defineStore('navigation', () => {
 
         return map;
     });
+
+    const subscribedFeeds = computed(
+        () => new Set(subscriptions.value.map((s) => s.feed_id)),
+    );
+
+    /** Which feeds a list covers, for queries against the offline store. */
+    const feedContext = computed<FeedContext>(() => ({
+        subscribedFeeds: subscribedFeeds.value,
+        feedsOfFolder: (folderId) =>
+            new Set(
+                (subscriptionsByFolder.value.get(folderId) ?? []).map(
+                    (s) => s.feed_id,
+                ),
+            ),
+    }));
 
     function subscriptionForFeed(feedId: number): Subscription | undefined {
         return subscriptions.value.find((s) => s.feed_id === feedId);
@@ -61,24 +115,56 @@ export const useNavigationStore = defineStore('navigation', () => {
         ),
     );
 
-    /** Optimistic counter update before the server confirms. */
+    /**
+     * Local counter update for a change the server has not confirmed yet
+     * (possibly offline); the next sync replaces it with the real numbers.
+     */
     function adjust(
         counter: 'unread' | 'starred' | 'read_later',
         delta: number,
         feedId?: number,
     ): void {
-        if (counter !== 'unread') {
-            counts.value[counter] = Math.max(0, counts.value[counter] + delta);
+        const current = bootstrap.value?.counts;
 
+        if (!current) {
             return;
         }
 
-        if (feedId !== undefined && subscriptionForFeed(feedId)) {
-            counts.value.unread[feedId] = Math.max(
-                0,
-                unreadForFeed(feedId) + delta,
-            );
+        if (counter !== 'unread') {
+            current[counter] = Math.max(0, current[counter] + delta);
+        } else if (feedId !== undefined && subscribedFeeds.value.has(feedId)) {
+            current.unread[feedId] = Math.max(0, unreadForFeed(feedId) + delta);
         }
+
+        void persist();
+    }
+
+    /** After "mark all as read": no unread entries left in these feeds. */
+    function clearUnread(feedIds: Iterable<number>): void {
+        const current = bootstrap.value?.counts;
+
+        if (!current) {
+            return;
+        }
+
+        for (const feedId of feedIds) {
+            delete current.unread[feedId];
+        }
+
+        void persist();
+    }
+
+    /** Feeds a list covers (subscribed ones only). */
+    function feedsOfScope(scope: ListScope): number[] {
+        if (scope.feed_id !== undefined) {
+            return [scope.feed_id];
+        }
+
+        if (scope.folder_id !== undefined) {
+            return [...feedContext.value.feedsOfFolder(scope.folder_id)];
+        }
+
+        return [...subscribedFeeds.value];
     }
 
     function folderName(folderId: number): string | undefined {
@@ -102,14 +188,20 @@ export const useNavigationStore = defineStore('navigation', () => {
         folders,
         subscriptions,
         counts,
+        offlineLimits,
         load,
+        applyBootstrap,
         applyCounts,
         subscriptionsByFolder,
+        subscribedFeeds,
+        feedContext,
         subscriptionForFeed,
         unreadForFeed,
         unreadForFolder,
         totalUnread,
         adjust,
+        clearUnread,
+        feedsOfScope,
         folderName,
         unreadForScope,
     };

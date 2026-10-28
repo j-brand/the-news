@@ -4,9 +4,11 @@ import { ref, watchEffect } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEntriesStore } from '../stores/entries';
+import { useSyncStore } from '../stores/sync';
 import EntryRow from './EntryRow.vue';
 
 const entries = useEntriesStore();
+const sync = useSyncStore();
 
 const container = ref<HTMLElement | null>(null);
 const sentinel = ref<HTMLElement | null>(null);
@@ -36,6 +38,19 @@ watchEffect(() => {
 
 <template>
     <div ref="container" class="overflow-y-auto overscroll-contain">
+        <div
+            v-if="entries.hasNewer"
+            class="sticky top-0 z-10 flex justify-center py-2"
+        >
+            <Button
+                size="sm"
+                class="rounded-full shadow"
+                @click="entries.scope && entries.open(entries.scope, true)"
+            >
+                {{ $t('New articles') }}
+            </Button>
+        </div>
+
         <EntryRow
             v-for="entry in entries.entries"
             :key="entry.id"
@@ -73,6 +88,15 @@ watchEffect(() => {
                 {{ $t('Retry') }}
             </Button>
         </div>
+
+        <p
+            v-if="
+                entries.finished && entries.entries.length > 0 && !sync.online
+            "
+            class="px-4 py-6 text-center text-xs text-muted-foreground"
+        >
+            {{ $t('Older articles are only available online.') }}
+        </p>
 
         <div ref="sentinel" class="h-px" />
     </div>

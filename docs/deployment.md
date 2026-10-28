@@ -156,6 +156,11 @@ server {
 
 Der Bild-Proxy setzt selbst `Cache-Control: immutable`, nginx muss dafür nichts tun.
 
+**PWA:** Der Service Worker entsteht beim Build als `public/build/sw.js` und wird von Laravel unter
+`/sw.js` ausgeliefert (mit `Service-Worker-Allowed: /` und `Cache-Control: no-cache`). nginx braucht
+dafür keinen eigenen `location`-Block, solange es keine Datei `public/sw.js` gibt. Service Worker,
+Installation und Background Sync funktionieren nur über HTTPS (oder `localhost`).
+
 ## Ablauf je Deploy
 
 ```
@@ -173,5 +178,4 @@ Tipp für 2 GB RAM: Den Frontend-Build lieber lokal (oder in CI) machen und nur 
 
 ## Noch offen
 
-- `location = /sw.js` ohne Cache für die PWA – folgt mit Phase 3.
 - Domain und Zertifikat.

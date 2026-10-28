@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\EntryBatchRequest;
 use App\Http\Requests\Api\EntryIndexRequest;
 use App\Http\Resources\EntryDetailResource;
 use App\Http\Resources\EntryResource;
@@ -51,5 +52,20 @@ class EntryController extends Controller
             ->firstOrFail();
 
         return new EntryDetailResource($userEntry);
+    }
+
+    /**
+     * Content of several entries at once, for the offline store. Ids that were
+     * never delivered to the user are left out.
+     */
+    public function batch(EntryBatchRequest $request): AnonymousResourceCollection
+    {
+        $userEntries = UserEntry::query()
+            ->where('user_id', $request->user()?->id)
+            ->whereIn('entry_id', $request->ids())
+            ->with('entry.feed:id,title,url')
+            ->get();
+
+        return EntryDetailResource::collection($userEntries);
     }
 }

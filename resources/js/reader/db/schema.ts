@@ -1,0 +1,66 @@
+import Dexie from 'dexie';
+import type { EntityTable } from 'dexie';
+import type { Bootstrap, EntryDetail, Mutation } from '../api/types';
+
+/**
+ * An entry kept for offline reading. Rows arrive in two steps: the sync sends
+ * the state (`has_content` false), the content batch fills in the rest.
+ */
+export type StoredEntry = EntryDetail & {
+    has_content: boolean;
+    images_cached: boolean;
+};
+
+export type OutboxItem = {
+    seq?: number;
+    mutation: Mutation;
+};
+
+/** Values in the `meta` store, by key. */
+export type MetaValues = {
+    bootstrap: Bootstrap;
+    cursor: string | null;
+    highWaterMark: number;
+    lastSyncAt: string;
+    userId: number;
+    /** Copy of the XSRF cookie for the service worker's background sync. */
+    xsrf: string;
+};
+
+type MetaRow = { key: keyof MetaValues; value: unknown };
+
+class ReaderDatabase extends Dexie {
+    entries!: EntityTable<StoredEntry, 'id'>;
+    outbox!: EntityTable<OutboxItem, 'seq'>;
+    meta!: EntityTable<MetaRow, 'key'>;
+
+    constructor() {
+        super('the-news');
+
+        // Booleans cannot be indexed in IndexedDB; lists scan the
+        // (published_at, id) index in order and filter, which is fast
+        // enough for the few thousand rows kept offline.
+        this.version(1).stores({
+            entries: 'id, [published_at+id], feed_id',
+            outbox: '++seq',
+            meta: 'key',
+        });
+    }
+}
+
+export const db = new ReaderDatabase();
+
+export async function getMeta<K extends keyof MetaValues>(
+    key: K,
+): Promise<MetaValues[K] | undefined> {
+    const row = await db.meta.get(key);
+
+    return row?.value as MetaValues[K] | undefined;
+}
+
+export async function setMeta<K extends keyof MetaValues>(
+    key: K,
+    value: MetaValues[K],
+): Promise<void> {
+    await db.meta.put({ key, value });
+}

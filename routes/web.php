@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\EntryController;
 use App\Http\Controllers\Api\V1\MutationController;
+use App\Http\Controllers\Api\V1\SyncController;
 use App\Http\Controllers\ReaderController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,7 +17,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('bootstrap', BootstrapController::class)->name('bootstrap');
         Route::get('entries', [EntryController::class, 'index'])->name('entries.index');
         Route::get('entries/{entryId}', [EntryController::class, 'show'])->whereNumber('entryId')->name('entries.show');
+        Route::post('entries/batch', [EntryController::class, 'batch'])->name('entries.batch');
         Route::post('mutations', MutationController::class)->name('mutations');
+        Route::get('sync', SyncController::class)->name('sync');
     });
 });
 
