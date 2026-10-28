@@ -211,7 +211,9 @@ class Settings extends Page implements HasTable
             $send();
             Notification::make()->success()->title(__('Test sent.'))->send();
         } catch (Throwable $e) {
-            Notification::make()->danger()->title(__('Sending failed.'))->body($e->getMessage())->send();
+            // Channel errors can contain the bot token (it is part of the API URL).
+            report($e);
+            Notification::make()->danger()->title(__('Sending failed.'))->body(__('Check the settings; details are in the log.'))->send();
         }
     }
 

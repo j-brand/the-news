@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property string $full_status
  * @property Carbon|null $full_fetched_at
  * @property Carbon $published_at
+ * @property Carbon|null $last_seen_at
  * @property Carbon|null $source_updated_at
  * @property string $content_hash
  * @property Carbon|null $created_at
@@ -41,7 +42,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'feed_id', 'guid', 'guid_hash', 'url', 'url_hash', 'title', 'title_norm_hash', 'author',
     'content_html', 'content_plain', 'summary', 'thumbnail_url', 'media',
-    'published_at', 'source_updated_at', 'content_hash',
+    'published_at', 'source_updated_at', 'content_hash', 'last_seen_at',
 ])]
 class Entry extends Model
 {
@@ -65,6 +66,7 @@ class Entry extends Model
             'published_at' => 'datetime',
             'source_updated_at' => 'datetime',
             'full_fetched_at' => 'datetime',
+            'last_seen_at' => 'datetime',
         ];
     }
 

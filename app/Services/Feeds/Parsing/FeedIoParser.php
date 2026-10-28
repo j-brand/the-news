@@ -47,9 +47,9 @@ final class FeedIoParser implements FeedParser
 
         return new ParsedFeed(
             title: self::text($feed->getTitle()),
-            siteUrl: $siteUrl ? Url::resolve($siteUrl, $url) : null,
+            siteUrl: self::httpUrl($siteUrl, $url),
             description: self::text($feed->getDescription()),
-            iconUrl: $feed->getLogo() ? Url::resolve($feed->getLogo(), $url) : null,
+            iconUrl: self::httpUrl($feed->getLogo(), $url),
             items: $items,
         );
     }
@@ -229,6 +229,21 @@ final class FeedIoParser implements FeedParser
     private static function clean(string $body): string
     {
         return ltrim(str_starts_with($body, "\xEF\xBB\xBF") ? substr($body, 3) : $body);
+    }
+
+    /**
+     * Absolute http(s) URL or null: feeds may carry `javascript:` links, which
+     * end up as clickable links in the admin.
+     */
+    private static function httpUrl(?string $value, string $base): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $resolved = Url::resolve($value, $base);
+
+        return Url::isHttp($resolved) ? $resolved : null;
     }
 
     private static function text(?string $value): ?string

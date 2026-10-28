@@ -75,3 +75,11 @@ test('users are rate limited', function () {
 
     $response->assertTooManyRequests();
 });
+
+test('logging out clears what the reader stored on the device', function (string $route) {
+    $this->actingAs(User::factory()->create())
+        ->post(route($route))
+        ->assertHeader('Clear-Site-Data', '"cache", "storage"');
+
+    $this->assertGuest();
+})->with(['fortify' => 'logout', 'admin panel' => 'filament.admin.auth.logout']);

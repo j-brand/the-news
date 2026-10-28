@@ -33,8 +33,11 @@ class DuplicateDetector
             ->where('user_entries.user_id', $userId)
             ->whereNotIn('user_entries.entry_id', array_map(fn (Entry $e) => $e->id, $entries))
             ->where(function (Builder $q) use ($entries, $byTitle, $since): void {
+                // The guid condition repeats the partial index predicate so the planner can use it.
                 $q->whereIn('entries.url_hash', $this->hashes($entries, 'url'))
-                    ->orWhereIn('entries.guid_hash', $this->hashes($entries, 'guid'));
+                    ->orWhere(fn (Builder $g) => $g
+                        ->whereIn('entries.guid_hash', $this->hashes($entries, 'guid'))
+                        ->whereRaw("entries.guid ~* '^https?://'"));
 
                 if ($byTitle) {
                     $q->orWhere(fn (Builder $t) => $t

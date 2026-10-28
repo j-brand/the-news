@@ -4,6 +4,8 @@ use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserEntry;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -182,4 +184,47 @@ test('mark as read of a folder that no longer exists is acknowledged without eff
     ]))->assertOk()->assertJsonCount(1, 'applied');
 
     expect($userEntry->fresh()->is_read)->toBeFalse();
+});
+
+test('two changes within the same second keep their order', function () {
+    Carbon::setTestNow('2026-10-28 12:00:01.500');
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+    $base = '2026-10-28T12:00:00';
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        setField($userEntry, 'read', true, ['client_ts' => "{$base}.200Z"]),
+    ], '2026-10-28T12:00:01.500Z'))->assertOk();
+    $this->postJson(route('api.v1.mutations'), mutations([
+        setField($userEntry, 'read', false, ['client_ts' => "{$base}.900Z"]),
+    ], '2026-10-28T12:00:01.500Z'))->assertOk();
+
+    $fresh = $userEntry->fresh();
+    expect($fresh->is_read)->toBeFalse()
+        ->and($fresh->read_changed_at->format('H:i:s.v'))->toBe('12:00:00.900');
+});
+
+test('client timestamps with an offset are stored as the same instant', function () {
+    Carbon::setTestNow('2026-10-28 12:00:05');
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([
+        setField($userEntry, 'starred', true, ['client_ts' => '2026-10-28T13:00:00.000+01:00']),
+    ], '2026-10-28T13:00:05.000+01:00'))->assertOk();
+
+    expect($userEntry->fresh()->starred_changed_at->utc()->toIso8601String())->toBe('2026-10-28T12:00:00+00:00');
+});
+
+test('changes queued under another account return 409 and are not applied', function () {
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+
+    $this->actingAs($user)
+        ->postJson(route('api.v1.mutations'), [...mutations([setField($userEntry, 'read', true)]), 'user_id' => $user->id + 1])
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'user_mismatch');
+
+    expect($userEntry->fresh()->is_read)->toBeFalse()
+        ->and(DB::table('sync_mutations')->count())->toBe(0);
 });

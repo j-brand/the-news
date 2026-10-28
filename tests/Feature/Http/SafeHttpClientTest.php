@@ -78,3 +78,7 @@ test('it never streams so ip pinning via curl stays effective', function () {
     // Regression: Guzzle's stream handler rejects the CURLOPT_RESOLVE pin.
     expect(file_get_contents(app_path('Services/Http/SafeHttpClient.php')))->not->toContain("'stream' => true");
 });
+
+test('percent-encoded host names are rejected before they reach curl', function () {
+    client()->get('http://exa%6dple.com/feed');
+})->throws(HttpFetchException::class, 'invalid host name');

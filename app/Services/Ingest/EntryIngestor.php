@@ -62,6 +62,7 @@ class EntryIngestor
                 }
             }
 
+            $this->markSeen($existing);
             $this->deliver($feed, $created);
 
             return new IngestResult(array_map(fn (Entry $e) => $e->id, $created), $updated);
@@ -101,11 +102,35 @@ class EntryIngestor
 
         $userIds = collect([$subscription->user_id]);
         $this->insertUserEntries($entries, $userIds);
-        $this->savedSearches->matchEntries(array_values(array_map(fn (Entry $e) => $e->id, $entries->all())));
+
+        // Re-subscribed: rows kept from before get a new txid, so offline clients
+        // (which pruned them when the feed was gone) pull them again.
+        DB::table('user_entries')
+            ->where('user_id', $subscription->user_id)
+            ->where('feed_id', $subscription->feed_id)
+            ->update(['content_rev' => DB::raw('content_rev')]);
         // Old entries: filters and rules apply, but nobody needs a notification.
         $this->subscribers->process(array_values($entries->sortBy('id')->all()), $userIds, notify: false);
+        $this->savedSearches->matchEntries(array_values(array_map(fn (Entry $e) => $e->id, $entries->all())));
 
         return $entries->count();
+    }
+
+    /**
+     * Entries still in the feed are not purged (see EntryPurger); refreshed at most daily.
+     *
+     * @param  Collection<string, Entry>  $existing
+     */
+    private function markSeen(Collection $existing): void
+    {
+        if ($existing->isEmpty()) {
+            return;
+        }
+
+        Entry::query()
+            ->whereKey($existing->pluck('id'))
+            ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subDay()))
+            ->update(['last_seen_at' => now()]);
     }
 
     /**
@@ -120,8 +145,9 @@ class EntryIngestor
         $userIds = Subscription::query()->where('feed_id', $feed->id)->pluck('user_id');
 
         $this->insertUserEntries(collect($entries), $userIds);
-        $this->savedSearches->matchEntries(array_map(fn (Entry $e) => $e->id, $entries));
+        // Filters first: hidden entries do not count as saved-search matches.
         $this->subscribers->process($entries, $userIds);
+        $this->savedSearches->matchEntries(array_map(fn (Entry $e) => $e->id, $entries));
     }
 
     /**
@@ -167,6 +193,7 @@ class EntryIngestor
         ])->save();
 
         DB::table('user_entries')->where('entry_id', $entry->id)->increment('content_rev');
+        $this->savedSearches->rematchEntries([$entry->id]);
     }
 
     /**
@@ -186,6 +213,16 @@ class EntryIngestor
         $rows = collect();
 
         foreach ($items as $item) {
+            // Date first: a full-archive feed should not be sanitized item by item for nothing.
+            $published = $item->publishedAt;
+            if ($published === null || $published->greaterThan($now->addHour())) {
+                $published = $now;
+            }
+
+            if ($published->lessThan($oldest)) {
+                continue;
+            }
+
             $url = $item->url !== null && Url::isHttp($item->url) ? $item->url : null;
             $base = $url ?? $feed->site_url ?? $feed->url;
 
@@ -200,15 +237,6 @@ class EntryIngestor
             $guidHash = hash('sha256', $guid);
 
             if ($rows->has($guidHash) || ($title === null && $plain === '' && $url === null)) {
-                continue;
-            }
-
-            $published = $item->publishedAt;
-            if ($published === null || $published->greaterThan($now->addHour())) {
-                $published = $now;
-            }
-
-            if ($published->lessThan($oldest)) {
                 continue;
             }
 

@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\DB;
  *    tagged rows are kept forever. (Offline clients learn about deletions
  *    from the tombstones the delete trigger writes.)
  * 2. Global entries go once nobody has them any more and they are older than
- *    the app default; younger ones stay for backfilling new subscribers.
+ *    the app default; younger ones stay for backfilling new subscribers. An
+ *    entry the feed still lists (`last_seen_at`) stays, or an undated item
+ *    would come back as new after the purge.
  *
  * So an entry lives as long as the longest retention among its subscribers.
  */
@@ -45,7 +47,7 @@ class EntryPurger
 
         $entries = DB::delete(<<<'SQL'
             DELETE FROM entries
-            WHERE published_at < now() - make_interval(days => ?)
+            WHERE greatest(published_at, coalesce(last_seen_at, published_at)) < now() - make_interval(days => ?)
               AND NOT EXISTS (SELECT 1 FROM user_entries WHERE user_entries.entry_id = entries.id)
         SQL, [$default]);
 

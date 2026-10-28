@@ -3,11 +3,13 @@
 use App\Enums\FeedHealth;
 use App\Enums\FeedType;
 use App\Enums\FetchOutcome;
+use App\Jobs\FetchFeedJob;
 use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\Subscription;
 use App\Models\UserEntry;
 use App\Services\Feeds\FeedRefresher;
+use App\Services\Ingest\EntryIngestor;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -185,4 +187,43 @@ test('scraper feeds are parsed with their selectors', function () {
 
     expect($feed->entries()->count())->toBe(2)
         ->and($feed->fresh()->title)->toBe('Stadtwerke – Aktuelles');
+});
+
+test('unexpected errors during a fetch back off like any other failure', function (array $headers) {
+    Http::fake(['https://robust.example/feed.xml' => Http::response(fixtureBody('feeds/rss2.xml'), 200, $headers)]);
+    $feed = Feed::factory()->create(['url' => 'https://robust.example/feed.xml']);
+    Subscription::factory()->for($feed)->create();
+
+    app(FeedRefresher::class)->refresh($feed);
+
+    $feed->refresh();
+    expect($feed->next_check_at->isFuture())->toBeTrue()
+        ->and($feed->etag === null || strlen($feed->etag) <= 255)->toBeTrue();
+})->with([
+    'junk retry-after' => [['Retry-After' => 'in 2 minutes please']],
+    'over-long etag' => [['ETag' => str_repeat('x', 400)]],
+]);
+
+test('an exception while ingesting counts as a failed fetch', function () {
+    Http::fake(['https://robust.example/feed.xml' => Http::response(fixtureBody('feeds/rss2.xml'))]);
+    $feed = Feed::factory()->create(['url' => 'https://robust.example/feed.xml']);
+    $this->mock(EntryIngestor::class)
+        ->shouldReceive('ingest')->andThrow(new RuntimeException('database hiccup'));
+
+    app(FeedRefresher::class)->refresh($feed);
+
+    $feed->refresh();
+    expect($feed->consecutive_failures)->toBe(1)
+        ->and($feed->last_error)->toContain('database hiccup')
+        ->and($feed->next_check_at->isFuture())->toBeTrue();
+});
+
+test('a fetch queued twice runs only while the feed is due', function () {
+    Http::fake(['https://robust.example/feed.xml' => Http::response(fixtureBody('feeds/rss2.xml'))]);
+    $feed = Feed::factory()->create(['url' => 'https://robust.example/feed.xml', 'next_check_at' => null]);
+
+    (new FetchFeedJob($feed->id))->handle(app(FeedRefresher::class));
+    (new FetchFeedJob($feed->id))->handle(app(FeedRefresher::class));
+
+    expect($feed->fetchLogs()->count())->toBe(1);
 });

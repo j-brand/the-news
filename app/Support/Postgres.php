@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -9,6 +10,16 @@ use Illuminate\Support\Facades\DB;
  */
 final class Postgres
 {
+    /**
+     * Timestamp for a query binding with milliseconds and offset. Laravel
+     * formats Carbon bindings as `Y-m-d H:i:s`, which drops both; last-write-wins
+     * comparisons need the milliseconds.
+     */
+    public static function timestamp(CarbonInterface $time): string
+    {
+        return $time->copy()->utc()->format('Y-m-d H:i:s.vP');
+    }
+
     /**
      * Add an `xid8` column that is stamped with the writing transaction's id on
      * every insert/update. The PWA sync pulls everything with `txid >= cursor`

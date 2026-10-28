@@ -20,6 +20,11 @@ class MutationController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        // Queued on a shared device by someone else: refuse instead of applying it to this account.
+        if ($request->filled('user_id') && $request->integer('user_id') !== $user->id) {
+            return response()->json(['error' => 'user_mismatch'], 409);
+        }
+
         /** @var list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag', client_ts: string, entry_id?: int, field?: string, value?: bool, tag?: string, tag_id?: int, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}> $mutations */
         $mutations = $request->validated('mutations');
 

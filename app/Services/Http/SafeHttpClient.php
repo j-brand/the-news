@@ -22,10 +22,11 @@ class SafeHttpClient
 
     /**
      * @param  array<string, string>  $headers
+     * @param  int|null  $timeout  seconds per request (each redirect hop), default from config
      *
      * @throws HttpFetchException
      */
-    public function get(string $url, array $headers = [], ?int $maxBytes = null): HttpResult
+    public function get(string $url, array $headers = [], ?int $maxBytes = null, ?int $timeout = null): HttpResult
     {
         $maxBytes ??= (int) config('thenews.http.max_bytes');
         $maxRedirects = (int) config('thenews.http.max_redirects');
@@ -33,7 +34,7 @@ class SafeHttpClient
         $redirected = false;
 
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
-            $response = $this->send($url, $headers, $maxBytes);
+            $response = $this->send($url, $headers, $maxBytes, timeout: $timeout);
             $status = $response->status();
             $location = $response->header('Location');
 
@@ -84,6 +85,13 @@ class SafeHttpClient
         }
 
         $host = (string) parse_url($url, PHP_URL_HOST);
+
+        // parse_url keeps percent-escapes ("exa%6dple.com") that cURL decodes, which would
+        // defeat the IP pinning below; only plain host names and IP literals are accepted.
+        if (preg_match('/^([a-z0-9.-]+|\[[0-9a-f:.]+\])$/i', $host) !== 1) {
+            throw HttpFetchException::blocked($url, 'invalid host name');
+        }
+
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         $explicitPort = parse_url($url, PHP_URL_PORT);
         $port = is_int($explicitPort) ? $explicitPort : ($scheme === 'https' ? 443 : 80);
@@ -97,7 +105,8 @@ class SafeHttpClient
         if (! config('thenews.http.allow_private_hosts')) {
             foreach ($ips as $ip) {
                 if (! self::isPublicIp($ip)) {
-                    throw HttpFetchException::blocked($url, "{$host} resolves to non-public address {$ip}");
+                    // The address itself is not reported: other users would learn internal IPs.
+                    throw HttpFetchException::blocked($url, "{$host} resolves to a non-public address");
                 }
             }
         }
@@ -140,7 +149,7 @@ class SafeHttpClient
     /**
      * @param  array<string, string>  $headers
      */
-    private function send(string $url, array $headers, int $maxBytes, string $method = 'GET'): Response
+    private function send(string $url, array $headers, int $maxBytes, string $method = 'GET', ?int $timeout = null): Response
     {
         $target = $this->assertAllowed($url);
         $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
@@ -152,10 +161,12 @@ class SafeHttpClient
                 ...$headers,
             ])
                 ->connectTimeout((int) config('thenews.http.connect_timeout'))
-                ->timeout((int) config('thenews.http.timeout'))
+                ->timeout($timeout ?? (int) config('thenews.http.timeout'))
                 ->withOptions([
                     'allow_redirects' => false,
                     'decode_content' => true,
+                    // Counts decoded bytes: the checks below only see compressed ones.
+                    'sink' => LimitedStream::temp($maxBytes, $url),
                     // Pin the vetted IP so a second DNS lookup cannot point elsewhere.
                     // Requires the cURL handler; never combine with the 'stream' option.
                     'curl' => [CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$ip}"]],

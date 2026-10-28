@@ -92,7 +92,7 @@ class EntryController extends Controller
             ->with('entry.feed:id,title,url')
             ->firstOrFail();
 
-        if (! $fetcher->fetch($userEntry->entry)) {
+        if (! $fetcher->fetch($userEntry->entry, interactive: true)) {
             return response()->json(['message' => __('The full text could not be loaded.')], 422);
         }
 

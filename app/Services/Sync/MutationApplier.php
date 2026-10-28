@@ -7,6 +7,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserEntry;
 use App\Services\Reader\EntryQuery;
+use App\Support\Postgres;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -89,7 +90,7 @@ class MutationApplier
             ->where('entry_id', $mutation['entry_id'] ?? 0);
 
         $this->newerThan($query, $changedAt, $at)
-            ->update([$column => (bool) ($mutation['value'] ?? false), $changedAt => $at]);
+            ->update([$column => (bool) ($mutation['value'] ?? false), $changedAt => Postgres::timestamp($at)]);
     }
 
     /**
@@ -122,7 +123,7 @@ class MutationApplier
         }
 
         $this->newerThan($query, 'read_changed_at', $at)
-            ->update(['is_read' => true, 'read_changed_at' => $at]);
+            ->update(['is_read' => true, 'read_changed_at' => Postgres::timestamp($at)]);
     }
 
     /**
@@ -150,16 +151,26 @@ class MutationApplier
     }
 
     /**
-     * @param  array{entry_id?: int, tag_id?: int}  $mutation
+     * By id, or by name for a tag the client created offline (it never learned the id).
+     *
+     * @param  array{entry_id?: int, tag_id?: int, tag?: string}  $mutation
      */
     private function untag(User $user, array $mutation): void
     {
         $entryId = $mutation['entry_id'] ?? 0;
+        $tagId = $mutation['tag_id'] ?? Tag::query()
+            ->where('user_id', $user->id)
+            ->where('name', trim($mutation['tag'] ?? ''))
+            ->value('id');
+
+        if ($tagId === null) {
+            return;
+        }
 
         DB::table('entry_tag')
             ->where('user_id', $user->id)
             ->where('entry_id', $entryId)
-            ->where('tag_id', $mutation['tag_id'] ?? 0)
+            ->where('tag_id', $tagId)
             ->delete();
         $this->touch($user, $entryId);
     }
@@ -181,6 +192,6 @@ class MutationApplier
      */
     private function newerThan(Builder $query, string $changedAt, CarbonImmutable $at): Builder
     {
-        return $query->where(fn (Builder $q) => $q->whereNull($changedAt)->orWhere($changedAt, '<', $at));
+        return $query->where(fn (Builder $q) => $q->whereNull($changedAt)->orWhere($changedAt, '<', Postgres::timestamp($at)));
     }
 }

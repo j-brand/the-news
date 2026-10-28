@@ -3,6 +3,8 @@
 namespace App\Services\Rules;
 
 use App\Models\Tag;
+use App\Support\Postgres;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,7 +49,7 @@ class OutcomePersister
     /**
      * @return array<string, mixed>
      */
-    private function changes(RuleOutcome $outcome, mixed $now): array
+    private function changes(RuleOutcome $outcome, CarbonInterface $now): array
     {
         $changes = [];
 
@@ -64,7 +66,7 @@ class OutcomePersister
         foreach (['read' => 'is_read', 'starred' => 'is_starred', 'readLater' => 'is_read_later'] as $property => $column) {
             if ($outcome->{$property} !== null) {
                 $changes[$column] = $outcome->{$property};
-                $changes[str_replace('is_', '', $column).'_changed_at'] = $now;
+                $changes[str_replace('is_', '', $column).'_changed_at'] = Postgres::timestamp($now);
             }
         }
 

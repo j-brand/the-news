@@ -22,7 +22,7 @@ class FullTextFetcher
     /**
      * True when the entry has a full text afterwards.
      */
-    public function fetch(Entry $entry): bool
+    public function fetch(Entry $entry, bool $interactive = false): bool
     {
         if ($entry->full_status === 'ok') {
             return true;
@@ -33,7 +33,7 @@ class FullTextFetcher
         }
 
         try {
-            $html = $this->extractor->extract($entry->url);
+            $html = $this->extractor->extract($entry->url, $interactive);
         } catch (HttpFetchException) {
             $html = null;
         }

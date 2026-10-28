@@ -29,6 +29,19 @@ class FullTextExtractor
     /** Pages followed via next_page_link at most. */
     private const int MAX_PAGES = 5;
 
+    /**
+     * On demand (a web request waits): shorter timeouts, fewer pages, overall budget.
+     */
+    private const int INTERACTIVE_TIMEOUT = 6;
+
+    private const int INTERACTIVE_MAX_PAGES = 3;
+
+    private const int INTERACTIVE_BUDGET_SECONDS = 20;
+
+    private ?int $timeout = null;
+
+    private ?float $deadline = null;
+
     /** Shorter results are treated as a failed extraction (teaser, paywall, cookie wall). */
     private const int MIN_TEXT_LENGTH = 200;
 
@@ -41,14 +54,20 @@ class FullTextExtractor
     /**
      * Sanitized article HTML, or null when nothing usable was found.
      *
+     * @param  bool  $interactive  a web request is waiting: keep it short (one PHP worker is blocked)
+     *
      * @throws HttpFetchException
      */
-    public function extract(string $url): ?string
+    public function extract(string $url, bool $interactive = false): ?string
     {
+        $this->timeout = $interactive ? self::INTERACTIVE_TIMEOUT : null;
+        $this->deadline = $interactive ? microtime(true) + self::INTERACTIVE_BUDGET_SECONDS : null;
+        $maxPages = $interactive ? self::INTERACTIVE_MAX_PAGES : self::MAX_PAGES;
+
         $config = $this->configs->forUrl($url);
         [$document, $url] = $this->load($url, $config);
 
-        if (($singlePage = $this->link($document, $config->singlePageLink, $url)) !== null) {
+        if (($singlePage = $this->link($document, $config->singlePageLink, $url)) !== null && $this->hasTime()) {
             try {
                 [$document, $url] = $this->load($singlePage, $config);
             } catch (HttpFetchException) {
@@ -60,7 +79,7 @@ class FullTextExtractor
         $visited = [$url];
 
         // Multi-page articles: append the following pages' bodies.
-        while ($html !== null && count($visited) < self::MAX_PAGES) {
+        while ($html !== null && count($visited) < $maxPages && $this->hasTime()) {
             $next = $this->link($document, $config->nextPageLink, $url);
 
             if ($next === null || in_array($next, $visited, true)) {
@@ -86,6 +105,11 @@ class FullTextExtractor
         return mb_strlen($this->sanitizer->toPlainText($sanitized)) >= self::MIN_TEXT_LENGTH ? $sanitized : null;
     }
 
+    private function hasTime(): bool
+    {
+        return $this->deadline === null || microtime(true) < $this->deadline;
+    }
+
     /**
      * @return array{0: DOMDocument, 1: string} document with strip rules applied, final URL
      *
@@ -96,7 +120,7 @@ class FullTextExtractor
         $result = $this->client->get($url, [
             'Accept' => 'text/html,application/xhtml+xml',
             ...$config->httpHeaders,
-        ]);
+        ], timeout: $this->timeout);
 
         if (! $result->successful()) {
             throw new HttpFetchException("HTTP {$result->status} for {$url}");

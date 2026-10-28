@@ -82,3 +82,16 @@ test('tagged entries stay in the offline set however long ago they were read', f
         ->assertJsonPath('states.0.id', $userEntry->entry_id)
         ->assertJsonPath('states.0.offline', true);
 });
+
+test('a tag can be removed by name when the client never learned its id', function () {
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+    $tag = Tag::query()->create(['user_id' => $user->id, 'name' => 'Offline']);
+    DB::table('entry_tag')->insert(['tag_id' => $tag->id, 'entry_id' => $userEntry->entry_id, 'user_id' => $user->id]);
+
+    $this->actingAs($user)
+        ->postJson(route('api.v1.mutations'), tagMutation(['type' => 'entry.untag', 'entry_id' => $userEntry->entry_id, 'tag' => 'Offline']))
+        ->assertOk();
+
+    $this->assertDatabaseMissing('entry_tag', ['tag_id' => $tag->id, 'entry_id' => $userEntry->entry_id]);
+});

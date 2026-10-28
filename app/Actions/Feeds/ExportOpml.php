@@ -4,6 +4,7 @@ namespace App\Actions\Feeds;
 
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Url;
 use DOMDocument;
 use DOMElement;
 
@@ -51,7 +52,7 @@ class ExportOpml
         $outline->setAttribute('title', $subscription->displayTitle());
         $outline->setAttribute('xmlUrl', $subscription->feed->url);
 
-        if ($subscription->feed->site_url !== null) {
+        if ($subscription->feed->site_url !== null && Url::isHttp($subscription->feed->site_url)) {
             $outline->setAttribute('htmlUrl', $subscription->feed->site_url);
         }
 

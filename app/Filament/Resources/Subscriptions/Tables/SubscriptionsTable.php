@@ -9,6 +9,7 @@ use App\Models\FeedFetchLog;
 use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\UserEntry;
+use App\Support\Url;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
@@ -114,7 +115,7 @@ class SubscriptionsTable
                     Action::make('openSite')
                         ->label(__('Open website'))
                         ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
-                        ->url(fn (Subscription $record) => $record->feed->site_url ?? $record->feed->url, shouldOpenInNewTab: true),
+                        ->url(fn (Subscription $record) => Url::isHttp((string) $record->feed->site_url) ? $record->feed->site_url : $record->feed->url, shouldOpenInNewTab: true),
                     DeleteAction::make()
                         ->label(__('Unsubscribe'))
                         ->modalHeading(__('Unsubscribe')),

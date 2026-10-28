@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Feeds\SubscribeToFeed;
 use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\Subscription;
@@ -109,3 +110,35 @@ test('maintenance removes old logs and sync bookkeeping only', function () {
     expect(DB::table('feed_fetch_logs')->count())->toBe(1)
         ->and(DB::table('sync_mutations')->count())->toBe(1);
 });
+
+test('an undated item the feed still lists is not purged and re-created as new', function () {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $kept = Entry::factory()->for($feed)->create(['guid' => 'urn:immer-da', 'guid_hash' => hash('sha256', 'urn:immer-da'), 'published_at' => now()->subDays(100), 'last_seen_at' => now()->subHours(3)]);
+
+    app(EntryPurger::class)->purge();
+
+    expect(Entry::query()->whereKey($kept->id)->exists())->toBeTrue();
+});
+
+test('re-subscribing makes kept entries reach offline clients again', function () {
+    $user = User::factory()->create();
+    $subscription = Subscription::factory()->for($user)->create();
+    $old = deliver($user, $subscription->feed);
+    stampOldTxid($old);
+    $subscription->delete();
+
+    app(SubscribeToFeed::class)->handle($user, $subscription->feed->url);
+
+    $this->actingAs($user)
+        ->getJson(route('api.v1.sync', ['cursor' => '150']))
+        ->assertJsonPath('states.0.id', $old->entry_id)
+        ->assertJsonPath('states.0.offline', true);
+});
+
+function stampOldTxid(UserEntry $row): void
+{
+    DB::statement('ALTER TABLE user_entries DISABLE TRIGGER user_entries_set_txid');
+    DB::statement("UPDATE user_entries SET txid = '100'::xid8 WHERE id = ?", [$row->id]);
+    DB::statement('ALTER TABLE user_entries ENABLE TRIGGER user_entries_set_txid');
+}

@@ -31,7 +31,7 @@ class SavedSearchMatcher
             FROM saved_searches
             JOIN user_entries ON user_entries.user_id = saved_searches.user_id
             JOIN entries ON entries.id = user_entries.entry_id
-            WHERE user_entries.entry_id = ANY(?::bigint[]) AND '.self::MATCHES.'
+            WHERE user_entries.entry_id = ANY(?::bigint[]) AND NOT user_entries.is_hidden AND '.self::MATCHES.'
             ON CONFLICT DO NOTHING',
             ['{'.implode(',', $entryIds).'}'],
         );

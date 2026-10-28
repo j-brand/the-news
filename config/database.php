@@ -97,6 +97,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Bindings carry no offset; a shared server in another zone would shift every timestamp.
+            'timezone' => 'UTC',
         ],
 
         'sqlsrv' => [

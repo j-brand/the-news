@@ -19,6 +19,7 @@ use App\Services\Http\SafeHttpClient;
 use App\Services\Ingest\EntryIngestor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Fetches one feed: conditional GET, parse, ingest, then updates scheduling,
@@ -41,6 +42,38 @@ class FeedRefresher
     {
         $startedAt = CarbonImmutable::now();
         $timer = hrtime(true);
+
+        try {
+            return $this->attempt($feed, $startedAt, $timer);
+        } catch (Throwable $e) {
+            // Anything unexpected (bad header, ingest error, …) still counts as a failed
+            // fetch, so the feed backs off instead of being due again every minute.
+            report($e);
+            $feed->refresh();
+
+            return $this->fail($feed, $startedAt, $timer, 'Internal error: '.Str::limit($e->getMessage(), 500), null);
+        }
+    }
+
+    /**
+     * Last resort when even the failure handling crashed (or the job was
+     * killed): back off without touching anything else.
+     */
+    public function recordCrash(Feed $feed, string $error): void
+    {
+        $failures = $feed->consecutive_failures + 1;
+
+        Feed::query()->whereKey($feed->id)->update([
+            'consecutive_failures' => $failures,
+            'health' => $failures >= 3 ? FeedHealth::Error : FeedHealth::Warning,
+            'last_error' => Str::limit($error, 1000),
+            'last_fetched_at' => now(),
+            'next_check_at' => now()->addMinutes($this->intervals->afterFailure($feed->check_interval_min, $failures)),
+        ]);
+    }
+
+    private function attempt(Feed $feed, CarbonImmutable $startedAt, int $timer): FetchOutcome
+    {
         $result = null;
 
         try {
@@ -142,8 +175,9 @@ class FeedRefresher
             'site_url' => $parsed->siteUrl ?? $feed->site_url,
             'description' => $parsed->description ?? $feed->description,
             'icon_url' => $parsed->iconUrl ?? $feed->icon_url,
-            'etag' => $result->header('etag'),
-            'last_modified' => $result->header('last-modified'),
+            // Over-long validators would not fit the column; without them we just refetch fully.
+            'etag' => self::fitting($result->header('etag')),
+            'last_modified' => self::fitting($result->header('last-modified')),
         ]);
 
         // Follow permanent redirects unless another feed already owns the new URL.
@@ -232,6 +266,11 @@ class FeedRefresher
         return $outcome;
     }
 
+    private static function fitting(?string $value): ?string
+    {
+        return $value !== null && strlen($value) <= 255 ? $value : null;
+    }
+
     private function retryAfterMinutes(?HttpResult $result): ?int
     {
         $header = $result?->header('retry-after');
@@ -240,9 +279,13 @@ class FeedRefresher
             return null;
         }
 
-        $seconds = is_numeric($header)
-            ? (int) $header
-            : (int) CarbonImmutable::now()->diffInSeconds(CarbonImmutable::parse($header), absolute: false);
+        try {
+            $seconds = is_numeric($header)
+                ? (int) $header
+                : (int) CarbonImmutable::now()->diffInSeconds(CarbonImmutable::parse($header), absolute: false);
+        } catch (Throwable) {
+            return null;
+        }
 
         return $seconds > 0 ? (int) ceil($seconds / 60) : null;
     }

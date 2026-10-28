@@ -66,3 +66,14 @@ test('it rejects html documents', function () {
 
     $this->parser->parse(fixtureBody('feeds/broken.xml'), 'https://example.com/');
 })->throws(FeedParseException::class);
+
+test('non-http site and logo links are dropped', function () {
+    $body = '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>'
+        .'<link>javascript:alert(document.cookie)</link><image><url>data:image/png;base64,AAAA</url></image>'
+        .'<item><title>A</title><link>https://example.org/a</link></item></channel></rss>';
+
+    $feed = $this->parser->parse($body, 'https://example.org/feed.xml');
+
+    expect($feed->siteUrl)->toBeNull()
+        ->and($feed->iconUrl)->toBeNull();
+});

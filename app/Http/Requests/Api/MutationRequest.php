@@ -19,14 +19,16 @@ class MutationRequest extends FormRequest
     {
         return [
             'client_now' => ['required', 'date'],
+            // The account the changes were made in (shared devices).
+            'user_id' => ['nullable', 'integer'],
             'mutations' => ['required', 'array', 'max:500'],
             'mutations.*.id' => ['required', 'uuid'],
             'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read', 'entry.tag', 'entry.untag'])],
             'mutations.*.client_ts' => ['required', 'date'],
 
             'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set,entry.tag,entry.untag', 'integer'],
-            'mutations.*.tag' => ['required_if:mutations.*.type,entry.tag', 'string', 'max:50'],
-            'mutations.*.tag_id' => ['required_if:mutations.*.type,entry.untag', 'integer'],
+            'mutations.*.tag' => ['required_if:mutations.*.type,entry.tag', 'nullable', 'string', 'max:50'],
+            'mutations.*.tag_id' => ['nullable', 'integer'],
             'mutations.*.field' => ['required_if:mutations.*.type,entry.set', Rule::in(array_keys(MutationApplier::FIELDS))],
             'mutations.*.value' => ['required_if:mutations.*.type,entry.set', 'boolean'],
 
