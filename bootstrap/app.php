@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ImageProxyController;
 use App\Http\Controllers\ServiceWorkerController;
+use App\Http\Controllers\WebSubCallbackController;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
@@ -22,6 +23,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->where(['signature' => '[0-9a-f]{32}', 'encodedUrl' => '[A-Za-z0-9_-]+'])
                 ->name('image-proxy');
             Route::get('sw.js', ServiceWorkerController::class)->name('service-worker');
+
+            // WebSub hubs call back here (the path token authorizes).
+            Route::get('websub/{feed}/{token}', [WebSubCallbackController::class, 'verify'])
+                ->whereNumber('feed')->where('token', '[0-9a-f]{32}')
+                ->middleware('throttle:120,1')
+                ->name('websub.callback');
+            Route::post('websub/{feed}/{token}', [WebSubCallbackController::class, 'notify'])
+                ->whereNumber('feed')->where('token', '[0-9a-f]{32}')
+                ->middleware('throttle:120,1')
+                ->name('websub.notify');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

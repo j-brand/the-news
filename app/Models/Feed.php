@@ -39,6 +39,11 @@ use Illuminate\Support\Carbon;
  * @property string $entries_per_day
  * @property Carbon|null $disabled_at
  * @property Carbon|null $icon_checked_at
+ * @property string|null $websub_hub
+ * @property string|null $websub_topic
+ * @property string|null $websub_secret
+ * @property string|null $websub_state
+ * @property Carbon|null $websub_expires_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -99,6 +104,8 @@ class Feed extends Model
             'next_check_at' => 'datetime',
             'disabled_at' => 'datetime',
             'icon_checked_at' => 'datetime',
+            'websub_secret' => 'encrypted',
+            'websub_expires_at' => 'datetime',
             'entries_per_day' => 'decimal:2',
         ];
     }
@@ -154,6 +161,21 @@ class Feed extends Model
         Subscription::query()->firstOrCreate(['user_id' => $user->id, 'feed_id' => $feed->id]);
 
         return $feed;
+    }
+
+    /** The hub pushes updates (verified and not expired). */
+    public function hasActiveWebSub(): bool
+    {
+        return $this->websub_state === 'active' && $this->websub_expires_at?->isFuture() === true;
+    }
+
+    /**
+     * Path token of the WebSub callback, so only the hub we subscribed at
+     * (which got the URL) can call it for this feed.
+     */
+    public function websubToken(): string
+    {
+        return substr(hash_hmac('sha256', "websub|{$this->id}", (string) config('app.key')), 0, 32);
     }
 
     public function displayTitle(): string

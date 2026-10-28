@@ -72,6 +72,26 @@ class SafeHttpClient
     }
 
     /**
+     * Form POST (e.g. WebSub subscription requests), without following
+     * redirects. Same SSRF checks and IP pinning as get().
+     *
+     * @param  array<string, string>  $form
+     *
+     * @throws HttpFetchException
+     */
+    public function post(string $url, array $form): HttpResult
+    {
+        $response = $this->send($url, [], 1024 * 1024, 'POST', form: $form);
+
+        return new HttpResult(
+            status: $response->status(),
+            headers: $this->flattenHeaders($response),
+            body: $response->body(),
+            url: $url,
+        );
+    }
+
+    /**
      * Throws when the URL may not be fetched (scheme, private host, unresolvable).
      *
      * @return array{host: string, port: int, ip: string}
@@ -148,8 +168,9 @@ class SafeHttpClient
 
     /**
      * @param  array<string, string>  $headers
+     * @param  array<string, string>|null  $form  sent as application/x-www-form-urlencoded
      */
-    private function send(string $url, array $headers, int $maxBytes, string $method = 'GET', ?int $timeout = null): Response
+    private function send(string $url, array $headers, int $maxBytes, string $method = 'GET', ?int $timeout = null, ?array $form = null): Response
     {
         $target = $this->assertAllowed($url);
         $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
@@ -181,7 +202,7 @@ class SafeHttpClient
                         }
                     },
                 ])
-                ->send($method, $url);
+                ->send($method, $url, $form !== null ? ['form_params' => $form] : []);
         } catch (ConnectionException|TransferException $e) {
             // Our own size-limit exception arrives wrapped by Guzzle.
             for ($cause = $e->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {

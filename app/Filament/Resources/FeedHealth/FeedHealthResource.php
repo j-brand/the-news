@@ -2,10 +2,10 @@
 
 namespace App\Filament\Resources\FeedHealth;
 
+use App\Filament\Concerns\AdminOnly;
 use App\Filament\Resources\FeedHealth\Pages\ListFeedHealth;
 use App\Filament\Resources\FeedHealth\Tables\FeedHealthTable;
 use App\Models\Feed;
-use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -16,6 +16,8 @@ use Filament\Tables\Table;
  */
 class FeedHealthResource extends Resource
 {
+    use AdminOnly;
+
     protected static ?string $model = Feed::class;
 
     protected static ?string $slug = 'feed-health';
@@ -36,9 +38,7 @@ class FeedHealthResource extends Resource
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return $user instanceof User && $user->is_admin;
+        return self::isAdmin();
     }
 
     public static function table(Table $table): Table

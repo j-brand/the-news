@@ -13,5 +13,8 @@ final readonly class ParsedFeed
         public ?string $description = null,
         public ?string $iconUrl = null,
         public array $items = [],
+        /** WebSub hub announced by the feed, and the topic URL to subscribe to. */
+        public ?string $hubUrl = null,
+        public ?string $selfUrl = null,
     ) {}
 }

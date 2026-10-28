@@ -691,5 +691,17 @@
     "You've been invited to join :teamName": "Sie wurden zum Team „:teamName“ eingeladen.",
     "Your email address is unverified.": "Deine E-Mail-Adresse ist nicht bestätigt.",
     "Your session has expired. Unsent changes are kept.": "Deine Sitzung ist abgelaufen. Nicht gesendete Änderungen bleiben erhalten.",
-    "… and :count more": "… und :count weitere"
+    "… and :count more": "… und :count weitere",
+    "Database size": "Datenbankgröße",
+    "Failed job": "Fehlgeschlagener Job",
+    "Failed jobs": "Fehlgeschlagene Jobs",
+    "Failed jobs (24 h)": "Fehlgeschlagene Jobs (24 h)",
+    "Job": "Job",
+    "Job queued again.": "Job erneut eingeplant.",
+    "oldest waiting since :time": "ältester wartet seit :time",
+    "Overdue feeds": "Überfällige Feeds",
+    "Queue": "Warteschlange",
+    "Queued jobs": "Wartende Jobs",
+    "Reason": "Grund",
+    "Scheduler": "Scheduler"
 }

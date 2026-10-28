@@ -6,6 +6,7 @@ use App\Enums\FeedHealth;
 use App\Enums\FeedType;
 use App\Enums\FetchOutcome;
 use App\Jobs\FetchFeedIconJob;
+use App\Jobs\WebSubSubscribeJob;
 use App\Models\Feed;
 use App\Models\FeedFetchLog;
 use App\Services\Feeds\Parsing\FeedParseException;
@@ -107,18 +108,53 @@ class FeedRefresher
             'last_error' => null,
             'last_success_at' => $startedAt,
             'entries_per_day' => $this->entriesPerDay($feed),
-            'check_interval_min' => $this->intervals->afterSuccess(
+            'check_interval_min' => $this->withWebSubFallback($feed, $this->intervals->afterSuccess(
                 $feed->check_interval_min,
                 $ingested->newCount(),
                 $this->recentPublishDates($feed),
                 $feed->min_interval_min,
-            ),
+            )),
         ]);
 
         $outcome = $this->finish($feed, $startedAt, $timer, FetchOutcome::Ok, $result, newEntries: $ingested->newCount());
         $this->queueIconLookup($feed);
+        $this->queueWebSub($feed, $parsed);
 
         return $outcome;
+    }
+
+    /**
+     * While a hub pushes updates, polling is only a rare fallback.
+     */
+    private function withWebSubFallback(Feed $feed, int $interval): int
+    {
+        return $feed->hasActiveWebSub()
+            ? max($interval, (int) config('thenews.websub.fallback_interval_min'))
+            : $interval;
+    }
+
+    /**
+     * Subscribes at the feed's hub when it announces one: on first sight,
+     * when hub or topic change, and shortly before the lease ends.
+     */
+    private function queueWebSub(Feed $feed, ParsedFeed $parsed): void
+    {
+        if (! config('thenews.websub.enabled') || $parsed->hubUrl === null) {
+            return;
+        }
+
+        $topic = $parsed->selfUrl ?? $feed->url;
+        $changed = $feed->websub_hub !== $parsed->hubUrl || $feed->websub_topic !== $topic;
+        $expiring = $feed->websub_state === 'active' && $feed->websub_expires_at?->lessThan(now()->addDay()) === true;
+
+        if ($changed || $feed->websub_state === null || $expiring) {
+            $feed->forceFill([
+                'websub_hub' => $parsed->hubUrl,
+                'websub_topic' => $topic,
+                'websub_state' => $changed ? null : $feed->websub_state,
+            ])->save();
+            WebSubSubscribeJob::dispatch($feed->id);
+        }
     }
 
     /**
@@ -162,6 +198,8 @@ class FeedRefresher
                 description: $parsed->description,
                 iconUrl: $parsed->iconUrl,
                 items: $this->shorts->withoutShorts($feed, $parsed->items),
+                hubUrl: $parsed->hubUrl,
+                selfUrl: $parsed->selfUrl,
             );
         }
 
@@ -230,7 +268,7 @@ class FeedRefresher
     ): FetchOutcome {
         $interval = match ($outcome) {
             FetchOutcome::Error => $this->intervals->afterFailure($feed->check_interval_min, $feed->consecutive_failures),
-            FetchOutcome::NotModified => $this->intervals->afterSuccess($feed->check_interval_min, 0, [], $feed->min_interval_min),
+            FetchOutcome::NotModified => $this->withWebSubFallback($feed, $this->intervals->afterSuccess($feed->check_interval_min, 0, [], $feed->min_interval_min)),
             FetchOutcome::Ok => $feed->check_interval_min,
         };
 

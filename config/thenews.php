@@ -43,6 +43,15 @@ return [
         'notifications_days' => 90,
     ],
 
+    // WebSub: hubs push updates to /websub/…, so such feeds are polled rarely.
+    // Needs a public HTTPS address (hubs call back), so it is off without one.
+    'websub' => [
+        'enabled' => (bool) env('THENEWS_WEBSUB', str_starts_with((string) env('APP_URL', ''), 'https://')),
+        'lease_seconds' => 10 * 24 * 60 * 60,
+        // Poll as a fallback while subscribed.
+        'fallback_interval_min' => 6 * 60,
+    ],
+
     // What the PWA keeps for offline reading (see App\Services\Sync\PullService).
     'offline' => [
         'unread_limit' => 2000,

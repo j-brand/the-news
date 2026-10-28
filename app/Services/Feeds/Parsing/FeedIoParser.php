@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use DOMDocument;
 use DOMElement;
+use DOMXPath;
 use FeedIo\Feed;
 use FeedIo\Feed\Item\MediaInterface;
 use FeedIo\Feed\ItemInterface;
@@ -44,6 +45,7 @@ final class FeedIoParser implements FeedParser
         }
 
         $siteUrl = $feed->getLink() ?: $feed->getHomePageUrl();
+        [$hub, $self] = $this->websubLinks($body);
 
         return new ParsedFeed(
             title: self::text($feed->getTitle()),
@@ -51,6 +53,8 @@ final class FeedIoParser implements FeedParser
             description: self::text($feed->getDescription()),
             iconUrl: self::httpUrl($feed->getLogo(), $url),
             items: $items,
+            hubUrl: self::httpUrl($hub, $url),
+            selfUrl: self::httpUrl($self, $url),
         );
     }
 
@@ -164,6 +168,41 @@ final class FeedIoParser implements FeedParser
             media: $media,
             categories: array_values(array_unique($categories)),
         );
+    }
+
+    /**
+     * WebSub discovery: `<link rel="hub">` and `rel="self"` of an Atom feed or
+     * as atom:link in an RSS channel; `hubs` and `feed_url` in a JSON feed.
+     *
+     * @return array{0: string|null, 1: string|null} hub, self
+     */
+    private function websubLinks(string $body): array
+    {
+        $document = new Document($body);
+
+        if ($document->isJson()) {
+            $json = $document->getJsonAsArray();
+            $hub = $json['hubs'][0]['url'] ?? null;
+            $self = $json['feed_url'] ?? null;
+
+            return [is_string($hub) ? $hub : null, is_string($self) ? $self : null];
+        }
+
+        $dom = new DOMDocument;
+        if (! @$dom->loadXML($body, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return [null, null];
+        }
+
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('atom', 'http://www.w3.org/2005/Atom');
+        $link = function (string $rel) use ($xpath): ?string {
+            $nodes = $xpath->query("/atom:feed/atom:link[@rel='{$rel}']/@href | /rss/channel/atom:link[@rel='{$rel}']/@href");
+            $node = $nodes !== false ? $nodes->item(0) : null;
+
+            return $node !== null ? trim((string) $node->nodeValue) : null;
+        };
+
+        return [$link('hub'), $link('self')];
     }
 
     /**
