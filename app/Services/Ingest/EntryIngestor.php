@@ -2,12 +2,14 @@
 
 namespace App\Services\Ingest;
 
+use App\Jobs\FetchFullTextJob;
 use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\Subscription;
 use App\Services\Content\ContentSanitizer;
 use App\Services\Feeds\Parsing\ParsedFeed;
 use App\Services\Feeds\Parsing\ParsedItem;
+use App\Services\Search\SavedSearchMatcher;
 use App\Support\Url;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -22,7 +24,10 @@ use Illuminate\Support\Str;
  */
 class EntryIngestor
 {
-    public function __construct(private readonly ContentSanitizer $sanitizer) {}
+    public function __construct(
+        private readonly ContentSanitizer $sanitizer,
+        private readonly SavedSearchMatcher $savedSearches,
+    ) {}
 
     public function ingest(Feed $feed, ParsedFeed $parsed): IngestResult
     {
@@ -32,7 +37,7 @@ class EntryIngestor
             return new IngestResult;
         }
 
-        return DB::transaction(function () use ($feed, $rows) {
+        $result = DB::transaction(function () use ($feed, $rows) {
             /** @var Collection<string, Entry> $existing */
             $existing = Entry::query()
                 ->where('feed_id', $feed->id)
@@ -59,6 +64,26 @@ class EntryIngestor
 
             return new IngestResult(array_map(fn (Entry $e) => $e->id, $created), $updated);
         });
+
+        $this->queueFullText($feed, $result->newEntryIds);
+
+        return $result;
+    }
+
+    /**
+     * After the commit: full text for new entries when a subscriber wants it.
+     *
+     * @param  list<int>  $entryIds
+     */
+    private function queueFullText(Feed $feed, array $entryIds): void
+    {
+        if ($entryIds === [] || ! $feed->subscriptions()->where('fetch_full_text', true)->exists()) {
+            return;
+        }
+
+        foreach ($entryIds as $entryId) {
+            FetchFullTextJob::dispatch($entryId);
+        }
     }
 
     /**
@@ -73,6 +98,7 @@ class EntryIngestor
             ->get(['id', 'feed_id', 'published_at']);
 
         $this->insertUserEntries($entries, collect([$subscription->user_id]));
+        $this->savedSearches->matchEntries(array_values(array_map(fn (Entry $e) => $e->id, $entries->all())));
 
         return $entries->count();
     }
@@ -89,6 +115,7 @@ class EntryIngestor
         $userIds = Subscription::query()->where('feed_id', $feed->id)->pluck('user_id');
 
         $this->insertUserEntries(collect($entries), $userIds);
+        $this->savedSearches->matchEntries(array_map(fn (Entry $e) => $e->id, $entries));
     }
 
     /**

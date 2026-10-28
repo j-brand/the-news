@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Services\FullText;
+
+use App\Models\Entry;
+use App\Services\Content\ContentSanitizer;
+use App\Services\Http\HttpFetchException;
+use App\Services\Search\SavedSearchMatcher;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Loads and stores the full text of an entry (queue job and on-demand API).
+ */
+class FullTextFetcher
+{
+    public function __construct(
+        private readonly FullTextExtractor $extractor,
+        private readonly ContentSanitizer $sanitizer,
+        private readonly SavedSearchMatcher $savedSearches,
+    ) {}
+
+    /**
+     * True when the entry has a full text afterwards.
+     */
+    public function fetch(Entry $entry): bool
+    {
+        if ($entry->full_status === 'ok') {
+            return true;
+        }
+
+        if ($entry->url === null) {
+            return false;
+        }
+
+        try {
+            $html = $this->extractor->extract($entry->url);
+        } catch (HttpFetchException) {
+            $html = null;
+        }
+
+        DB::transaction(function () use ($entry, $html): void {
+            $entry->forceFill([
+                'full_html' => $html,
+                'full_plain' => $html !== null
+                    ? $this->sanitizer->toPlainText($html, (int) config('thenews.entries.max_plain_length'))
+                    : null,
+                'full_status' => $html !== null ? 'ok' : 'failed',
+                'full_fetched_at' => now(),
+            ])->save();
+
+            if ($html !== null) {
+                // Offline clients re-pull the content on their next sync.
+                DB::table('user_entries')->where('entry_id', $entry->id)->increment('content_rev');
+                $this->savedSearches->rematchEntries([$entry->id]);
+            }
+        });
+
+        return $html !== null;
+    }
+}

@@ -21,12 +21,12 @@ class EntryQuery
     public const array LIST_COLUMNS = ['id', 'feed_id', 'title', 'url', 'author', 'summary', 'thumbnail_url', 'published_at'];
 
     /**
-     * Visible rows of a list, optionally narrowed to one feed or folder.
-     * A folder of another user is a 404.
+     * Visible rows of a list, optionally narrowed to one feed, folder or
+     * saved search. A folder or saved search of another user is a 404.
      *
      * @return Builder<UserEntry>
      */
-    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null): Builder
+    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null, ?int $savedSearchId = null): Builder
     {
         $query = UserEntry::query()
             ->where('user_entries.user_id', $user->id)
@@ -50,6 +50,13 @@ class EntryQuery
         if ($folderId !== null) {
             $folder = $user->folders()->findOrFail($folderId);
             $query->whereIn('feed_id', $folder->subscriptions()->select('feed_id'));
+        }
+
+        if ($savedSearchId !== null) {
+            $search = $user->savedSearches()->findOrFail($savedSearchId);
+            $query->whereIn('user_entries.entry_id', DB::table('saved_search_entries')
+                ->where('saved_search_id', $search->id)
+                ->select('entry_id'));
         }
 
         return $query;

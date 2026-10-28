@@ -3,9 +3,12 @@ import { useIntersectionObserver } from '@vueuse/core';
 import { ref, watchEffect } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { ViewMode } from '../api/types';
 import { useEntriesStore } from '../stores/entries';
 import { useSyncStore } from '../stores/sync';
 import EntryRow from './EntryRow.vue';
+
+defineProps<{ mode: ViewMode }>();
 
 const entries = useEntriesStore();
 const sync = useSyncStore();
@@ -51,11 +54,14 @@ watchEffect(() => {
             </Button>
         </div>
 
-        <EntryRow
-            v-for="entry in entries.entries"
-            :key="entry.id"
-            :entry="entry"
-        />
+        <div :class="{ 'space-y-3 p-3': mode === 'cards' }">
+            <EntryRow
+                v-for="entry in entries.entries"
+                :key="entry.id"
+                :entry="entry"
+                :mode="mode"
+            />
+        </div>
 
         <template v-if="entries.loading && entries.entries.length === 0">
             <div

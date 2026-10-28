@@ -9,6 +9,8 @@ import type { Bootstrap, EntryDetail, Mutation } from '../api/types';
 export type StoredEntry = EntryDetail & {
     has_content: boolean;
     images_cached: boolean;
+    /** Saved searches this entry matches (precomputed on the server). */
+    saved_search_ids: number[];
 };
 
 export type OutboxItem = {

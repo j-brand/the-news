@@ -35,6 +35,7 @@ class SubscriptionForm
                     ->placeholder(__('Default'))
                     ->options([
                         'list' => __('Compact list'),
+                        'magazine' => __('Magazine'),
                         'cards' => __('Cards'),
                     ]),
             ])

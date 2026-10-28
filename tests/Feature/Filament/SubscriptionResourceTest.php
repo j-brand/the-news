@@ -1,9 +1,11 @@
 <?php
 
 use App\Filament\Resources\Folders\Pages\ListFolders;
+use App\Filament\Resources\SavedSearches\Pages\ListSavedSearches;
 use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
 use App\Jobs\FetchFeedJob;
 use App\Models\Folder;
+use App\Models\SavedSearch;
 use App\Models\Subscription;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
@@ -99,4 +101,15 @@ test('fetch now queues a job', function () {
         ->callAction(TestAction::make('fetchNow')->table($subscription));
 
     Queue::assertPushed(FetchFeedJob::class, fn ($job) => $job->feedId === $subscription->feed_id);
+});
+
+test('users only see their own saved searches and new ones belong to them', function () {
+    $foreign = SavedSearch::factory()->create();
+
+    Livewire::test(ListSavedSearches::class)
+        ->assertCanNotSeeTableRecords([$foreign])
+        ->callAction('create', data: ['name' => 'Energie', 'query' => 'energiewende'])
+        ->assertHasNoFormErrors();
+
+    expect(SavedSearch::where('name', 'Energie')->first()?->user_id)->toBe($this->user->id);
 });

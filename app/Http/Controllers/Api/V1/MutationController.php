@@ -20,7 +20,7 @@ class MutationController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        /** @var list<array{id: string, type: 'entry.set'|'entries.mark_read', client_ts: string, entry_id?: int, field?: string, value?: bool, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null}, max_id?: int, older_than_days?: int|null}> $mutations */
+        /** @var list<array{id: string, type: 'entry.set'|'entries.mark_read', client_ts: string, entry_id?: int, field?: string, value?: bool, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null}, max_id?: int, older_than_days?: int|null}> $mutations */
         $mutations = $request->validated('mutations');
 
         $result = $applier->apply($user, CarbonImmutable::parse($request->string('client_now')->toString()), $mutations);

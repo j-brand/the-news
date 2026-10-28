@@ -32,6 +32,7 @@ class MutationRequest extends FormRequest
             'mutations.*.scope.view' => ['required_with:mutations.*.scope', Rule::enum(EntryView::class)],
             'mutations.*.scope.feed_id' => ['nullable', 'integer'],
             'mutations.*.scope.folder_id' => ['nullable', 'integer'],
+            'mutations.*.scope.saved_search_id' => ['nullable', 'integer'],
             'mutations.*.max_id' => ['required_if:mutations.*.type,entries.mark_read', 'integer', 'min:0'],
             'mutations.*.older_than_days' => ['nullable', 'integer', 'min:1', 'max:365'],
         ];

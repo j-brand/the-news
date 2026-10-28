@@ -18,13 +18,22 @@ export type Subscription = {
     site_url: string | null;
     icon_url: string | null;
     position: number;
-    view_mode: string | null;
+    view_mode: ViewMode | null;
     health: 'ok' | 'warning' | 'error' | 'dead';
+};
+
+export type SavedSearch = {
+    id: number;
+    name: string;
+    query: string;
+    position: number;
 };
 
 export type Counts = {
     /** Feed id => unread count. */
     unread: Record<string, number>;
+    /** Saved search id => unread count. */
+    saved_searches: Record<string, number>;
     starred: number;
     read_later: number;
 };
@@ -37,6 +46,7 @@ export type Bootstrap = {
         settings: Record<string, unknown>;
     };
     folders: Folder[];
+    saved_searches: SavedSearch[];
     subscriptions: Subscription[];
     counts: Counts;
     offline: {
@@ -66,6 +76,7 @@ export type Entry = {
 
 export type EntryDetail = Entry & {
     content_html: string | null;
+    has_full_text: boolean;
 };
 
 export type EntryPage = {
@@ -79,6 +90,7 @@ export type ListScope = {
     view: EntryView;
     feed_id?: number;
     folder_id?: number;
+    saved_search_id?: number;
 };
 
 export type Mutation = { id: string; client_ts: string } & (
@@ -109,6 +121,7 @@ export type EntryState = Pick<
     | 'read_changed_at'
     | 'content_rev'
 > & {
+    saved_search_ids: number[];
     /** False: the entry no longer belongs on the device. */
     offline: boolean;
 };
@@ -121,3 +134,10 @@ export type SyncPage = {
     /** Only on the last page. */
     bootstrap?: Bootstrap;
 };
+
+export type SearchPage = {
+    data: Entry[];
+    next_page: number | null;
+};
+
+export type ViewMode = 'list' | 'magazine' | 'cards';

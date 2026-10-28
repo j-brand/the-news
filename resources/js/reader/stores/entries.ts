@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { fetchEntries } from '../api/client';
+import { fetchEntries, fetchSearch } from '../api/client';
 import type { Entry, EntryField, ListScope, Mutation } from '../api/types';
 import { listLocal, matchesScope } from '../db/entries';
 import { db, getMeta } from '../db/schema';
@@ -23,12 +23,20 @@ type MutationBody<M = Mutation> = M extends Mutation
     ? Omit<M, 'id' | 'client_ts'>
     : never;
 
+/** Only entries from the offline store know their saved searches. */
+function savedSearchIdsOf(entry: Entry): number[] {
+    return 'saved_search_ids' in entry
+        ? (entry.saved_search_ids as number[])
+        : [];
+}
+
 function sameScope(a: ListScope | null, b: ListScope): boolean {
     return (
         a !== null &&
         a.view === b.view &&
         a.feed_id === b.feed_id &&
-        a.folder_id === b.folder_id
+        a.folder_id === b.folder_id &&
+        a.saved_search_id === b.saved_search_id
     );
 }
 
@@ -53,8 +61,11 @@ export const useEntriesStore = defineStore('entries', () => {
 
     const scope = ref<ListScope | null>(null);
     const entries = ref<Entry[]>([]);
-    const source = ref<'local' | 'remote'>('local');
+    const source = ref<'local' | 'remote' | 'search'>('local');
     const remoteCursor = ref<string | null>(null);
+    /** Set while search results are shown instead of a list. */
+    const searchQuery = ref<string | null>(null);
+    const searchPage = ref(1);
     const loading = ref(false);
     const finished = ref(false);
     const failed = ref(false);
@@ -67,8 +78,28 @@ export const useEntriesStore = defineStore('entries', () => {
             return;
         }
 
-        generation++;
+        reset();
         scope.value = next;
+        await loadMore();
+    }
+
+    /** Full-text search results (online only), in relevance order. */
+    async function openSearch(query: string): Promise<void> {
+        if (searchQuery.value === query) {
+            return;
+        }
+
+        reset();
+        searchQuery.value = query;
+        source.value = 'search';
+        await loadMore();
+    }
+
+    function reset(): void {
+        generation++;
+        scope.value = null;
+        searchQuery.value = null;
+        searchPage.value = 1;
         entries.value = [];
         source.value = 'local';
         remoteCursor.value = null;
@@ -76,11 +107,10 @@ export const useEntriesStore = defineStore('entries', () => {
         failed.value = false;
         hasNewer.value = false;
         loading.value = false;
-        await loadMore();
     }
 
     async function loadMore(): Promise<void> {
-        if (loading.value || finished.value || scope.value === null) {
+        if (loading.value || finished.value) {
             return;
         }
 
@@ -90,9 +120,13 @@ export const useEntriesStore = defineStore('entries', () => {
 
         try {
             const page =
-                source.value === 'local'
-                    ? await loadLocalPage(scope.value)
-                    : await loadRemotePage(scope.value);
+                searchQuery.value !== null
+                    ? await loadSearchPage(searchQuery.value)
+                    : scope.value === null
+                      ? []
+                      : source.value === 'local'
+                        ? await loadLocalPage(scope.value)
+                        : await loadRemotePage(scope.value);
 
             if (current === generation) {
                 const known = new Set(entries.value.map((e) => e.id));
@@ -145,13 +179,23 @@ export const useEntriesStore = defineStore('entries', () => {
         return page.data;
     }
 
-    /** After a sync: take over changed flags and notice newer entries. */
-    async function refreshAfterSync(): Promise<void> {
-        if (scope.value === null) {
-            return;
+    async function loadSearchPage(query: string): Promise<Entry[]> {
+        if (!sync.online) {
+            finished.value = true;
+
+            return [];
         }
 
-        if (entries.value.length === 0) {
+        const page = await fetchSearch(query, searchPage.value);
+        searchPage.value++;
+        finished.value = page.next_page === null;
+
+        return page.data;
+    }
+
+    /** After a sync: take over changed flags and notice newer entries. */
+    async function refreshAfterSync(): Promise<void> {
+        if (scope.value !== null && entries.value.length === 0) {
             await open(scope.value, true);
 
             return;
@@ -169,7 +213,7 @@ export const useEntriesStore = defineStore('entries', () => {
             }
         });
 
-        if (ui.order === 'newest') {
+        if (scope.value !== null && ui.order === 'newest') {
             const [newest] = await listLocal(
                 scope.value,
                 navigation.feedContext,
@@ -205,6 +249,7 @@ export const useEntriesStore = defineStore('entries', () => {
 
         if (field === 'read') {
             navigation.adjust('unread', -delta, entry.feed_id);
+            navigation.adjustSavedSearches(savedSearchIdsOf(entry), -delta);
         } else {
             navigation.adjust(field, delta);
         }
@@ -276,11 +321,18 @@ export const useEntriesStore = defineStore('entries', () => {
             e.read_changed_at = now;
         });
 
-        if (cutoff === null) {
+        if (cutoff === null && current.saved_search_id === undefined) {
             navigation.clearUnread(navigation.feedsOfScope(current));
         } else {
             readPerFeed.forEach((count, feedId) =>
                 navigation.adjust('unread', -count, feedId),
+            );
+        }
+
+        if (cutoff === null && current.saved_search_id !== undefined) {
+            navigation.adjustSavedSearches(
+                [current.saved_search_id],
+                -navigation.unreadForSavedSearch(current.saved_search_id),
             );
         }
 
@@ -297,12 +349,14 @@ export const useEntriesStore = defineStore('entries', () => {
 
     return {
         scope,
+        searchQuery,
         entries,
         loading,
         finished,
         failed,
         hasNewer,
         open,
+        openSearch,
         loadMore,
         refreshAfterSync,
         find,

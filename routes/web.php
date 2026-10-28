@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\EntryController;
 use App\Http\Controllers\Api\V1\MutationController;
+use App\Http\Controllers\Api\V1\SavedSearchController;
+use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SyncController;
 use App\Http\Controllers\ReaderController;
 use Illuminate\Support\Facades\Route;
@@ -18,8 +20,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('entries', [EntryController::class, 'index'])->name('entries.index');
         Route::get('entries/{entryId}', [EntryController::class, 'show'])->whereNumber('entryId')->name('entries.show');
         Route::post('entries/batch', [EntryController::class, 'batch'])->name('entries.batch');
+        Route::post('entries/{entryId}/fulltext', [EntryController::class, 'fullText'])->whereNumber('entryId')->name('entries.fulltext');
         Route::post('mutations', MutationController::class)->name('mutations');
         Route::get('sync', SyncController::class)->name('sync');
+        Route::get('search', SearchController::class)->name('search');
+        Route::post('saved-searches', [SavedSearchController::class, 'store'])->name('saved-searches.store');
     });
 });
 

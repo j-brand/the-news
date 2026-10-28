@@ -3,13 +3,13 @@ import { Bookmark, CheckCheck, Star } from '@lucide/vue';
 import { useSwipe } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import type { Entry } from '../api/types';
+import type { Entry, ViewMode } from '../api/types';
 import { formatRelative } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
 
-const props = defineProps<{ entry: Entry }>();
+const props = defineProps<{ entry: Entry; mode: ViewMode }>();
 
 /** Distance in px a row has to travel before a swipe triggers its action. */
 const SWIPE_THRESHOLD = 80;
@@ -27,6 +27,7 @@ const isActive = computed(
 const to = computed(() => ({
     name: `${listRouteName(route)}.entry`,
     params: { ...route.params, entryId: props.entry.id },
+    query: route.query,
 }));
 
 const row = ref<HTMLElement | null>(null);
@@ -62,7 +63,15 @@ function onClick(event: MouseEvent): void {
 </script>
 
 <template>
-    <div ref="row" class="relative overflow-hidden border-b border-border">
+    <div
+        ref="row"
+        class="relative overflow-hidden"
+        :class="
+            mode === 'cards'
+                ? 'rounded-lg border border-border'
+                : 'border-b border-border'
+        "
+    >
         <div
             class="absolute inset-0 flex items-center justify-between px-5 text-white"
             :class="{
@@ -77,46 +86,88 @@ function onClick(event: MouseEvent): void {
         </div>
         <RouterLink
             :to="to"
-            class="relative block bg-background px-4 py-3 select-none"
-            :class="{ 'bg-accent': isActive }"
+            class="relative block bg-background select-none"
+            :class="[
+                { 'bg-accent': isActive },
+                mode === 'cards' ? '' : 'px-4 py-3',
+            ]"
             :style="{
                 transform: `translateX(${offset}px)`,
                 transition: isSwiping ? 'none' : 'transform 0.2s ease-out',
             }"
             @click="onClick"
         >
-            <div class="flex items-center gap-2 text-xs text-muted-foreground">
+            <img
+                v-if="mode === 'cards' && entry.thumbnail_url"
+                :src="entry.thumbnail_url"
+                alt=""
+                class="aspect-video w-full bg-muted object-cover"
+                :class="{ 'opacity-60': entry.is_read }"
+                loading="lazy"
+            />
+            <div
+                :class="{
+                    'px-4 py-3': mode === 'cards',
+                    'flex gap-3': mode === 'magazine',
+                }"
+            >
+                <div class="min-w-0 flex-1">
+                    <div
+                        class="flex items-center gap-2 text-xs text-muted-foreground"
+                    >
+                        <img
+                            v-if="subscription?.icon_url"
+                            :src="subscription.icon_url"
+                            alt=""
+                            class="size-3.5 shrink-0 rounded-sm"
+                            loading="lazy"
+                        />
+                        <span class="min-w-0 truncate">
+                            {{ subscription?.title ?? entry.feed_title }}
+                        </span>
+                        <span class="ml-auto shrink-0 tabular-nums">
+                            {{ formatRelative(entry.published_at) }}
+                        </span>
+                        <Bookmark
+                            v-if="entry.is_read_later"
+                            class="size-3.5 shrink-0 fill-current text-sky-600"
+                        />
+                        <Star
+                            v-if="entry.is_starred"
+                            class="size-3.5 shrink-0 fill-current text-amber-500"
+                        />
+                    </div>
+                    <div
+                        class="mt-1 text-[15px] leading-snug"
+                        :class="[
+                            entry.is_read
+                                ? 'text-muted-foreground'
+                                : 'font-semibold text-foreground',
+                            mode === 'cards'
+                                ? 'line-clamp-3 text-base'
+                                : 'line-clamp-2',
+                        ]"
+                    >
+                        {{ entry.title ?? $t('(no title)') }}
+                    </div>
+                    <p
+                        v-if="mode !== 'list' && entry.summary"
+                        class="mt-1 text-sm text-muted-foreground"
+                        :class="
+                            mode === 'cards' ? 'line-clamp-3' : 'line-clamp-2'
+                        "
+                    >
+                        {{ entry.summary }}
+                    </p>
+                </div>
                 <img
-                    v-if="subscription?.icon_url"
-                    :src="subscription.icon_url"
+                    v-if="mode === 'magazine' && entry.thumbnail_url"
+                    :src="entry.thumbnail_url"
                     alt=""
-                    class="size-3.5 shrink-0 rounded-sm"
+                    class="size-20 shrink-0 rounded-md bg-muted object-cover"
+                    :class="{ 'opacity-60': entry.is_read }"
                     loading="lazy"
                 />
-                <span class="min-w-0 truncate">
-                    {{ subscription?.title ?? entry.feed_title }}
-                </span>
-                <span class="ml-auto shrink-0 tabular-nums">
-                    {{ formatRelative(entry.published_at) }}
-                </span>
-                <Bookmark
-                    v-if="entry.is_read_later"
-                    class="size-3.5 shrink-0 fill-current text-sky-600"
-                />
-                <Star
-                    v-if="entry.is_starred"
-                    class="size-3.5 shrink-0 fill-current text-amber-500"
-                />
-            </div>
-            <div
-                class="mt-1 line-clamp-2 text-[15px] leading-snug"
-                :class="
-                    entry.is_read
-                        ? 'text-muted-foreground'
-                        : 'font-semibold text-foreground'
-                "
-            >
-                {{ entry.title ?? $t('(no title)') }}
             </div>
         </RouterLink>
     </div>

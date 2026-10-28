@@ -33,7 +33,7 @@ class MutationApplier
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read', client_ts: string, entry_id?: int, field?: string, value?: bool, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
+     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read', client_ts: string, entry_id?: int, field?: string, value?: bool, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
      * @return array{applied: list<string>, skipped: list<string>}
      */
     public function apply(User $user, CarbonImmutable $clientNow, array $mutations): array
@@ -90,9 +90,9 @@ class MutationApplier
 
     /**
      * Marks a list as read, limited to rows delivered up to the client's
-     * high-water mark. A folder that no longer exists makes it a no-op.
+     * high-water mark. A folder or saved search that no longer exists makes it a no-op.
      *
-     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null}, max_id?: int, older_than_days?: int|null}  $mutation
+     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null}, max_id?: int, older_than_days?: int|null}  $mutation
      */
     private function markRead(User $user, array $mutation, CarbonImmutable $at): void
     {
@@ -104,6 +104,7 @@ class MutationApplier
                 EntryView::from($scope['view']),
                 $scope['feed_id'] ?? null,
                 $scope['folder_id'] ?? null,
+                $scope['saved_search_id'] ?? null,
             );
         } catch (ModelNotFoundException) {
             return;

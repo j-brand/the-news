@@ -1,6 +1,8 @@
 import BootstrapController from '@/actions/App/Http/Controllers/Api/V1/BootstrapController';
 import EntryController from '@/actions/App/Http/Controllers/Api/V1/EntryController';
 import MutationController from '@/actions/App/Http/Controllers/Api/V1/MutationController';
+import SavedSearchController from '@/actions/App/Http/Controllers/Api/V1/SavedSearchController';
+import SearchController from '@/actions/App/Http/Controllers/Api/V1/SearchController';
 import SyncController from '@/actions/App/Http/Controllers/Api/V1/SyncController';
 import { logout } from '@/routes';
 import type {
@@ -10,6 +12,8 @@ import type {
     ListScope,
     Mutation,
     MutationResult,
+    SavedSearch,
+    SearchPage,
     SyncPage,
 } from './types';
 import { ApiError } from './errors';
@@ -91,6 +95,32 @@ export async function fetchEntryBatch(ids: number[]): Promise<EntryDetail[]> {
     const response = await request<{ data: EntryDetail[] }>(
         EntryController.batch.url(),
         { method: 'POST', body: JSON.stringify({ ids }) },
+    );
+
+    return response.data;
+}
+
+/** Loads the full article on demand (throws ApiError 422 when none was found). */
+export async function fetchFullText(id: number): Promise<EntryDetail> {
+    const response = await request<{ data: EntryDetail }>(
+        EntryController.fullText.url(id),
+        { method: 'POST' },
+    );
+
+    return response.data;
+}
+
+export function fetchSearch(query: string, page: number): Promise<SearchPage> {
+    return request(SearchController.url({ query: { q: query, page } }));
+}
+
+export async function saveSearch(
+    name: string,
+    query: string,
+): Promise<SavedSearch> {
+    const response = await request<{ data: SavedSearch }>(
+        SavedSearchController.store.url(),
+        { method: 'POST', body: JSON.stringify({ name, query }) },
     );
 
     return response.data;

@@ -4,6 +4,8 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
 import { login } from '@/routes';
 import ReaderDrawer from './components/ReaderDrawer.vue';
+import ShortcutsDialog from './components/ShortcutsDialog.vue';
+import { useReaderShortcuts } from './lib/shortcuts';
 import { useEntriesStore } from './stores/entries';
 import { useNavigationStore } from './stores/navigation';
 import { useSyncStore } from './stores/sync';
@@ -15,6 +17,8 @@ const sync = useSyncStore();
 const ui = useUiStore();
 /** Lists need the subscriptions to filter, so they wait for them. */
 const ready = ref(false);
+
+useReaderShortcuts();
 
 onMounted(async () => {
     sync.onSynced(() => void entries.refreshAfterSync());
@@ -60,6 +64,7 @@ onMounted(async () => {
             </main>
         </div>
 
+        <ShortcutsDialog />
         <Toaster position="bottom-center" />
     </div>
 </template>

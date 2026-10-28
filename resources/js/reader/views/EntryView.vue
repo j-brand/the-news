@@ -7,15 +7,19 @@ import {
     Circle,
     CircleCheck,
     ExternalLink,
+    FileText,
+    LoaderCircle,
     Share2,
     Star,
 } from '@lucide/vue';
 import { useSwipe } from '@vueuse/core';
+import { trans } from 'laravel-vue-i18n';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { fetchEntry } from '../api/client';
+import { fetchEntry, fetchFullText } from '../api/client';
 import type { Entry, EntryDetail } from '../api/types';
 import { db } from '../db/schema';
 import { displayHtml } from '../lib/content';
@@ -51,6 +55,44 @@ const index = computed(() =>
     entries.entries.findIndex((e) => e.id === entryId.value),
 );
 const canShare = typeof navigator.share === 'function';
+const loadingFullText = ref(false);
+const canLoadFullText = computed(
+    () =>
+        sync.online &&
+        !!detail.value &&
+        !detail.value.has_full_text &&
+        !!entry.value?.url,
+);
+
+/** Replaces the feed content with the full article (also in the offline store). */
+async function loadFullText(): Promise<void> {
+    const id = entryId.value;
+    loadingFullText.value = true;
+
+    try {
+        const full = await fetchFullText(id);
+
+        if (id === entryId.value && detail.value) {
+            detail.value = {
+                ...detail.value,
+                content_html: full.content_html,
+                has_full_text: true,
+            };
+        }
+
+        await db.entries.update(id, {
+            content_html: full.content_html,
+            has_full_text: true,
+            content_rev: full.content_rev,
+            images_cached: false,
+        });
+    } catch {
+        toast.error(trans('The full text could not be loaded.'));
+    } finally {
+        loadingFullText.value = false;
+    }
+}
+
 const contentHtml = computed(() =>
     detail.value?.content_html ? displayHtml(detail.value.content_html) : null,
 );
@@ -114,6 +156,7 @@ async function go(step: 1 | -1): Promise<void> {
         await router.replace({
             name: route.name ?? undefined,
             params: { ...route.params, entryId: next.id },
+            query: route.query,
         });
     }
 }
@@ -126,7 +169,11 @@ function close(): void {
     }
 
     const { entryId: _entryId, ...params } = route.params;
-    void router.replace({ name: listRouteName(route), params });
+    void router.replace({
+        name: listRouteName(route),
+        params,
+        query: route.query,
+    });
 }
 
 function share(): void {
@@ -297,6 +344,21 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                 <p v-else-if="entry.summary" class="mt-6">
                     {{ entry.summary }}
                 </p>
+
+                <div v-if="canLoadFullText" class="mt-8 flex justify-center">
+                    <Button
+                        variant="outline"
+                        :disabled="loadingFullText"
+                        @click="loadFullText"
+                    >
+                        <LoaderCircle
+                            v-if="loadingFullText"
+                            class="animate-spin"
+                        />
+                        <FileText v-else />
+                        {{ $t('Load full text') }}
+                    </Button>
+                </div>
             </article>
 
             <div

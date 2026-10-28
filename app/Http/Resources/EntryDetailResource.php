@@ -20,6 +20,7 @@ class EntryDetailResource extends EntryResource
         return [
             ...parent::toArray($request),
             'content_html' => app(ImageProxy::class)->rewriteHtml($entry->full_html ?? $entry->content_html),
+            'has_full_text' => $entry->full_html !== null,
         ];
     }
 }

@@ -3,13 +3,18 @@ import { createRouter, createWebHistory } from 'vue-router';
 import type { EntryView as EntryViewName, ListScope } from './api/types';
 import EntryView from './views/EntryView.vue';
 import ListView from './views/ListView.vue';
+import SearchView from './views/SearchView.vue';
 
 /** Each list route has a child `<name>.entry` that opens an article. */
-function list(name: string, path: string): RouteRecordRaw {
+function list(
+    name: string,
+    path: string,
+    component: RouteRecordRaw['component'] = ListView,
+): RouteRecordRaw {
     return {
         path,
         name,
-        component: ListView,
+        component,
         children: [
             {
                 path: 'e/:entryId(\\d+)',
@@ -27,6 +32,8 @@ export const router = createRouter({
         list('view', '/r/:view(all|unread|starred|later)'),
         list('feed', '/r/feed/:feedId(\\d+)'),
         list('folder', '/r/folder/:folderId(\\d+)'),
+        list('saved', '/r/saved/:savedSearchId(\\d+)'),
+        list('search', '/r/search', SearchView),
         { path: '/:pathMatch(.*)*', redirect: '/r/unread' },
     ],
 });
@@ -36,7 +43,7 @@ export function listRouteName(route: RouteLocationNormalizedLoaded): string {
     return String(route.name ?? 'view').replace(/\.entry$/, '');
 }
 
-/** Feed and folder lists show only unread entries unless "show read" is on. */
+/** Feed, folder and saved search lists show only unread entries unless "show read" is on. */
 export function scopeFromRoute(
     route: RouteLocationNormalizedLoaded,
     showRead: boolean,
@@ -49,6 +56,10 @@ export function scopeFromRoute(
 
     if (route.params.folderId) {
         return { view, folder_id: Number(route.params.folderId) };
+    }
+
+    if (route.params.savedSearchId) {
+        return { view, saved_search_id: Number(route.params.savedSearchId) };
     }
 
     return {

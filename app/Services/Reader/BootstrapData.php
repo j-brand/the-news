@@ -3,6 +3,7 @@
 namespace App\Services\Reader;
 
 use App\Http\Resources\FolderResource;
+use App\Http\Resources\SavedSearchResource;
 use App\Http\Resources\SubscriptionResource;
 use App\Models\User;
 
@@ -27,6 +28,9 @@ class BootstrapData
                 'settings' => (object) $user->settings,
             ],
             'folders' => FolderResource::collection($user->folders()->orderBy('position')->orderBy('name')->get()),
+            'saved_searches' => SavedSearchResource::collection(
+                $user->savedSearches()->orderBy('position')->orderBy('name')->get(),
+            ),
             'subscriptions' => SubscriptionResource::collection(
                 $user->subscriptions()->with('feed:id,title,url,site_url,icon_url,health')->get(),
             ),

@@ -14,7 +14,7 @@ export type ListPosition = Pick<Entry, 'published_at' | 'id'>;
 
 /** Same rules as the server's EntryQuery::scope(). */
 export function matchesScope(
-    entry: Entry,
+    entry: Entry & { saved_search_ids?: number[] },
     scope: ListScope,
     context: FeedContext,
 ): boolean {
@@ -44,6 +44,13 @@ export function matchesScope(
     }
 
     if (scope.feed_id !== undefined && entry.feed_id !== scope.feed_id) {
+        return false;
+    }
+
+    if (
+        scope.saved_search_id !== undefined &&
+        !(entry.saved_search_ids ?? []).includes(scope.saved_search_id)
+    ) {
         return false;
     }
 
@@ -111,6 +118,7 @@ export async function applyStates(
                       is_read_later: state.is_read_later,
                       read_changed_at: state.read_changed_at,
                   };
+            const savedSearchIds = state.saved_search_ids ?? [];
 
             if (local) {
                 puts.push({
@@ -118,6 +126,7 @@ export async function applyStates(
                     ...flags,
                     published_at: state.published_at,
                     content_rev: state.content_rev,
+                    saved_search_ids: savedSearchIds,
                     // Content changed on the server: fetch it again.
                     has_content:
                         local.has_content &&
@@ -143,8 +152,10 @@ export async function applyStates(
                 summary: null,
                 thumbnail_url: null,
                 content_html: null,
+                has_full_text: false,
                 has_content: false,
                 images_cached: false,
+                saved_search_ids: savedSearchIds,
             });
         });
 
@@ -171,6 +182,7 @@ export async function storeContent(details: EntryDetail[]): Promise<void> {
                 summary: detail.summary,
                 thumbnail_url: detail.thumbnail_url,
                 content_html: detail.content_html,
+                has_full_text: detail.has_full_text,
                 content_rev: detail.content_rev,
                 has_content: true,
                 images_cached: false,

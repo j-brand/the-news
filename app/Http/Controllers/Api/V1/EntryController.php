@@ -9,7 +9,9 @@ use App\Http\Resources\EntryDetailResource;
 use App\Http\Resources\EntryResource;
 use App\Models\User;
 use App\Models\UserEntry;
+use App\Services\FullText\FullTextFetcher;
 use App\Services\Reader\EntryQuery;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -28,7 +30,13 @@ class EntryController extends Controller
 
         $highWaterMark = $this->entries->highWaterMark();
         $page = $this->entries->page(
-            $this->entries->scope($user, $request->view(), $request->integer('feed_id') ?: null, $request->integer('folder_id') ?: null),
+            $this->entries->scope(
+                $user,
+                $request->view(),
+                $request->integer('feed_id') ?: null,
+                $request->integer('folder_id') ?: null,
+                $request->integer('saved_search_id') ?: null,
+            ),
             $request->oldestFirst(),
             $request->cursor(),
             $request->limit(),
@@ -67,5 +75,23 @@ class EntryController extends Controller
             ->get();
 
         return EntryDetailResource::collection($userEntries);
+    }
+
+    /**
+     * Loads the full article on demand (synchronously; the reader shows a spinner).
+     */
+    public function fullText(Request $request, int $entryId, FullTextFetcher $fetcher): EntryDetailResource|JsonResponse
+    {
+        $userEntry = UserEntry::query()
+            ->where('user_id', $request->user()?->id)
+            ->where('entry_id', $entryId)
+            ->with('entry.feed:id,title,url')
+            ->firstOrFail();
+
+        if (! $fetcher->fetch($userEntry->entry)) {
+            return response()->json(['message' => __('The full text could not be loaded.')], 422);
+        }
+
+        return new EntryDetailResource($userEntry->refresh());
     }
 }

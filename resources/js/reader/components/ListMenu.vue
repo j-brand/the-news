@@ -7,6 +7,9 @@ import {
     DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -70,6 +73,21 @@ function markAll(): void {
             >
                 {{ $t('Oldest first') }}
             </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel class="text-xs text-muted-foreground">
+                {{ $t('Default view') }}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup v-model="ui.viewMode">
+                <DropdownMenuRadioItem value="list">
+                    {{ $t('Compact list') }}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="magazine">
+                    {{ $t('Magazine') }}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="cards">
+                    {{ $t('Cards') }}
+                </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
         </DropdownMenuContent>
     </DropdownMenu>
 </template>

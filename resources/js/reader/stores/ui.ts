@@ -1,18 +1,22 @@
 import { useLocalStorage } from '@vueuse/core';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import type { ViewMode } from '../api/types';
 
 /**
  * Per-device view preferences (localStorage) and transient UI state.
  */
 export const useUiStore = defineStore('ui', () => {
     const drawerOpen = ref(false);
+    const shortcutsOpen = ref(false);
     /** In feed and folder lists: show read entries too, not only unread ones. */
     const showRead = useLocalStorage('reader.showRead', false);
     const order = useLocalStorage<'newest' | 'oldest'>(
         'reader.order',
         'newest',
     );
+    /** Default view of lists; a feed's own view (admin) overrides it. */
+    const viewMode = useLocalStorage<ViewMode>('reader.viewMode', 'list');
     /** Prefetch article images for offline reading only on Wi-Fi. */
     const imagesOnWifiOnly = useLocalStorage('reader.imagesOnWifiOnly', true);
     const collapsedFolders = useLocalStorage<number[]>(
@@ -28,8 +32,10 @@ export const useUiStore = defineStore('ui', () => {
 
     return {
         drawerOpen,
+        shortcutsOpen,
         showRead,
         order,
+        viewMode,
         imagesOnWifiOnly,
         collapsedFolders,
         toggleFolder,

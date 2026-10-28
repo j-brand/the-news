@@ -15,10 +15,12 @@ export const useNavigationStore = defineStore('navigation', () => {
     const loaded = computed(() => bootstrap.value !== null);
     const folders = computed(() => bootstrap.value?.folders ?? []);
     const subscriptions = computed(() => bootstrap.value?.subscriptions ?? []);
+    const savedSearches = computed(() => bootstrap.value?.saved_searches ?? []);
     const counts = computed(
         () =>
             bootstrap.value?.counts ?? {
                 unread: {},
+                saved_searches: {},
                 starred: 0,
                 read_later: 0,
             },
@@ -139,6 +141,33 @@ export const useNavigationStore = defineStore('navigation', () => {
         void persist();
     }
 
+    function unreadForSavedSearch(savedSearchId: number): number {
+        return counts.value.saved_searches?.[savedSearchId] ?? 0;
+    }
+
+    function savedSearchName(savedSearchId: number): string | undefined {
+        return savedSearches.value.find((s) => s.id === savedSearchId)?.name;
+    }
+
+    /** Local update of saved search counters (see adjust()). */
+    function adjustSavedSearches(ids: number[], delta: number): void {
+        const current = bootstrap.value?.counts;
+
+        if (!current || ids.length === 0) {
+            return;
+        }
+
+        current.saved_searches ??= {};
+        for (const id of ids) {
+            current.saved_searches[id] = Math.max(
+                0,
+                unreadForSavedSearch(id) + delta,
+            );
+        }
+
+        void persist();
+    }
+
     /** After "mark all as read": no unread entries left in these feeds. */
     function clearUnread(feedIds: Iterable<number>): void {
         const current = bootstrap.value?.counts;
@@ -172,6 +201,10 @@ export const useNavigationStore = defineStore('navigation', () => {
     }
 
     function unreadForScope(scope: ListScope): number {
+        if (scope.saved_search_id !== undefined) {
+            return unreadForSavedSearch(scope.saved_search_id);
+        }
+
         if (scope.feed_id !== undefined) {
             return unreadForFeed(scope.feed_id);
         }
@@ -186,6 +219,7 @@ export const useNavigationStore = defineStore('navigation', () => {
     return {
         loaded,
         folders,
+        savedSearches,
         subscriptions,
         counts,
         offlineLimits,
@@ -201,6 +235,9 @@ export const useNavigationStore = defineStore('navigation', () => {
         totalUnread,
         adjust,
         clearUnread,
+        unreadForSavedSearch,
+        savedSearchName,
+        adjustSavedSearches,
         feedsOfScope,
         folderName,
         unreadForScope,

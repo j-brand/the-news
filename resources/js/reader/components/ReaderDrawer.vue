@@ -8,6 +8,7 @@ import {
     Monitor,
     Moon,
     Rss,
+    Search,
     Settings2,
     Star,
     Sun,
@@ -86,6 +87,29 @@ async function logOut(): Promise<void> {
             >
                 <template #icon><Bookmark class="size-4 shrink-0" /></template>
             </DrawerLink>
+
+            <template v-if="navigation.savedSearches.length > 0">
+                <div
+                    class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                >
+                    {{ $t('Saved searches') }}
+                </div>
+                <DrawerLink
+                    v-for="search in navigation.savedSearches"
+                    :key="search.id"
+                    :to="{
+                        name: 'saved',
+                        params: { savedSearchId: search.id },
+                    }"
+                    :label="search.name"
+                    :count="navigation.unreadForSavedSearch(search.id)"
+                    @navigate="emit('navigate')"
+                >
+                    <template #icon
+                        ><Search class="size-4 shrink-0"
+                    /></template>
+                </DrawerLink>
+            </template>
 
             <div
                 class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"

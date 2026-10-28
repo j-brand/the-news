@@ -256,9 +256,12 @@ export const useSyncStore = defineStore('sync', () => {
                     break;
                 }
 
-                await Promise.allSettled(
-                    imageUrls(entry.content_html).map((url) => fetch(url)),
-                );
+                const urls = imageUrls(entry.content_html);
+                if (entry.thumbnail_url) {
+                    urls.push(entry.thumbnail_url);
+                }
+
+                await Promise.allSettled(urls.map((url) => fetch(url)));
                 await db.entries.update(entry.id, { images_cached: true });
             }
         } finally {

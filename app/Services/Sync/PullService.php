@@ -63,6 +63,11 @@ class PullService
                 'is_read', 'is_starred', 'is_read_later', 'read_changed_at', 'content_rev',
             ])
             ->selectRaw('('.self::OFFLINE_CONDITION.') as offline', $this->offlineBindings($user))
+            ->selectRaw(
+                '(SELECT coalesce(json_agg(saved_search_id), \'[]\') FROM saved_search_entries
+                  WHERE saved_search_entries.user_id = user_entries.user_id
+                  AND saved_search_entries.entry_id = user_entries.entry_id)::text as saved_search_ids',
+            )
             ->orderBy('user_entries.id')
             ->limit($pageSize + 1);
 
@@ -89,6 +94,7 @@ class PullService
                 'is_read_later' => $row->is_read_later,
                 'read_changed_at' => $row->read_changed_at?->toIso8601ZuluString('millisecond'),
                 'content_rev' => $row->content_rev,
+                'saved_search_ids' => json_decode((string) $row->getAttribute('saved_search_ids'), true),
                 // False: the client drops the entry (hidden, read long ago, …).
                 'offline' => (bool) $row->getAttribute('offline'),
             ])->all()),

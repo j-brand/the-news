@@ -1,0 +1,55 @@
+<?php
+
+use App\Services\FullText\FullTextExtractor;
+use Illuminate\Support\Facades\Http;
+
+function extractFullText(string $url): ?string
+{
+    return app(FullTextExtractor::class)->extract($url);
+}
+
+test('a site config picks the body, strips clutter and follows next pages', function () {
+    Http::fake([
+        'https://www.heise.de/news/prozessoren.html?seite=2' => Http::response(fixtureBody('html/fulltext/heise-page2.html')),
+        'https://www.heise.de/news/prozessoren.html' => Http::response(fixtureBody('html/fulltext/heise-page1.html')),
+    ]);
+
+    $html = extractFullText('https://www.heise.de/news/prozessoren.html');
+
+    expect($html)
+        ->toContain('neue Generation von Prozessoren')
+        ->toContain('noch vor Weihnachten')
+        ->not->toContain('Werbung')
+        ->not->toContain('Lesen Sie auch')
+        ->not->toContain('Startseite')
+        ->not->toContain('Impressum')
+        ->not->toContain('<h1');
+});
+
+test('without a site config the main content is detected', function () {
+    Http::fake(['https://blog.example.org/rss-lesen' => Http::response(fixtureBody('html/fulltext/blog-article.html'))]);
+
+    $html = extractFullText('https://blog.example.org/rss-lesen');
+
+    expect($html)
+        ->toContain('Mit RSS bestimme ich wieder selbst')
+        ->toContain('src="https://blog.example.org/bilder/reader.png"')
+        ->not->toContain('Kategorien')
+        ->not->toContain('Impressum');
+});
+
+test('pages in a legacy charset are converted to utf-8', function () {
+    Http::fake(['https://zeitung.example.org/gruesse' => Http::response(
+        fixtureBody('html/fulltext/latin1-article.html'),
+        200,
+        ['Content-Type' => 'text/html; charset=ISO-8859-1'],
+    )]);
+
+    expect(extractFullText('https://zeitung.example.org/gruesse'))->toContain('Schöne Grüße aus München');
+});
+
+test('a page without enough text yields no full text', function () {
+    Http::fake(['https://example.org/teaser' => Http::response('<html><body><p>Nur für Abonnenten.</p></body></html>')]);
+
+    expect(extractFullText('https://example.org/teaser'))->toBeNull();
+});
