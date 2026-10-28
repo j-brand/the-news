@@ -26,4 +26,17 @@ class FeedFactory extends Factory
             'title' => fake()->sentence(3),
         ];
     }
+
+    /**
+     * Factory feeds count as "icon already looked for", so fetching them in
+     * tests does not start a favicon lookup (tests opt in with null).
+     */
+    public function configure(): static
+    {
+        return $this->afterMaking(function (Feed $feed): void {
+            if (! $feed->isDirty('icon_checked_at') && $feed->icon_checked_at === null) {
+                $feed->forceFill(['icon_checked_at' => now()]);
+            }
+        });
+    }
 }

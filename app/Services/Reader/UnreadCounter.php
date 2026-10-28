@@ -17,7 +17,7 @@ class UnreadCounter
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @return array{unread: stdClass, saved_searches: stdClass, starred: int, read_later: int}
+     * @return array{unread: stdClass, saved_searches: stdClass, tags: stdClass, starred: int, read_later: int}
      */
     public function counts(User $user): array
     {
@@ -44,10 +44,25 @@ class UnreadCounter
             ->map(fn (mixed $count): int => (int) $count)
             ->all();
 
+        // Tags are an archive: all visible entries count, read or not.
+        $perTag = DB::table('entry_tag')
+            ->join('user_entries', function (JoinClause $join): void {
+                $join->on('user_entries.entry_id', '=', 'entry_tag.entry_id')
+                    ->on('user_entries.user_id', '=', 'entry_tag.user_id');
+            })
+            ->where('entry_tag.user_id', $user->id)
+            ->where('user_entries.is_hidden', false)
+            ->groupBy('entry_tag.tag_id')
+            ->selectRaw('entry_tag.tag_id, count(*) as aggregate')
+            ->pluck('aggregate', 'tag_id')
+            ->map(fn (mixed $count): int => (int) $count)
+            ->all();
+
         return [
             // Feed id => count; an object even when empty, so JSON stays `{}`.
             'unread' => (object) $unread,
             'saved_searches' => (object) $unreadPerSearch,
+            'tags' => (object) $perTag,
             'starred' => $this->entries->scope($user, EntryView::Starred)->count(),
             'read_later' => $this->entries->scope($user, EntryView::Later)->count(),
         ];

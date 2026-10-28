@@ -37,6 +37,7 @@ class EntryResource extends JsonResource
             'is_read_later' => $this->is_read_later,
             'read_changed_at' => $this->read_changed_at?->toIso8601ZuluString('millisecond'),
             'content_rev' => $this->content_rev,
+            'tag_ids' => $this->tagIds(),
         ];
     }
 }

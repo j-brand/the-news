@@ -47,6 +47,19 @@ class ReaderDatabase extends Dexie {
             outbox: '++seq',
             meta: 'key',
         });
+
+        // Rows stored before tags and saved searches existed get empty lists.
+        this.version(2)
+            .stores({})
+            .upgrade((tx) =>
+                tx
+                    .table<StoredEntry, number>('entries')
+                    .toCollection()
+                    .modify((entry) => {
+                        entry.tag_ids ??= [];
+                        entry.saved_search_ids ??= [];
+                    }),
+            );
     }
 }
 

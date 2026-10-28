@@ -32,6 +32,7 @@ class EntrySearch
             ->orderByDesc('user_entries.entry_id')
             ->offset(($page - 1) * $perPage)
             ->limit($perPage + 1)
+            ->withTagIds()
             ->with(['entry' => fn ($q) => $q->select(EntryQuery::LIST_COLUMNS)->with('feed:id,title,url')])
             ->get();
 

@@ -24,6 +24,10 @@ class SyncController extends Controller
 
         if ($result['next_page'] === null) {
             $result['bootstrap'] = $bootstrap->for($user);
+
+            if ($request->since() !== null) {
+                $result['deleted'] = $pull->deletedSince($user, $request->since());
+            }
         }
 
         return response()->json($result);

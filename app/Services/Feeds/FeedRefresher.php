@@ -5,6 +5,7 @@ namespace App\Services\Feeds;
 use App\Enums\FeedHealth;
 use App\Enums\FeedType;
 use App\Enums\FetchOutcome;
+use App\Jobs\FetchFeedIconJob;
 use App\Models\Feed;
 use App\Models\FeedFetchLog;
 use App\Services\Feeds\Parsing\FeedParseException;
@@ -81,7 +82,21 @@ class FeedRefresher
             ),
         ]);
 
-        return $this->finish($feed, $startedAt, $timer, FetchOutcome::Ok, $result, newEntries: $ingested->newCount());
+        $outcome = $this->finish($feed, $startedAt, $timer, FetchOutcome::Ok, $result, newEntries: $ingested->newCount());
+        $this->queueIconLookup($feed);
+
+        return $outcome;
+    }
+
+    /**
+     * Feeds without an icon get a favicon lookup, at most once a month.
+     */
+    private function queueIconLookup(Feed $feed): void
+    {
+        if ($feed->icon_url === null
+            && ($feed->icon_checked_at === null || $feed->icon_checked_at->lessThan(now()->subDays(30)))) {
+            FetchFeedIconJob::dispatch($feed->id);
+        }
     }
 
     /**

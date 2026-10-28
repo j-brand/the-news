@@ -22,11 +22,11 @@ class EntryQuery
 
     /**
      * Visible rows of a list, optionally narrowed to one feed, folder or
-     * saved search. A folder or saved search of another user is a 404.
+     * saved search or tag. One of another user is a 404.
      *
      * @return Builder<UserEntry>
      */
-    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null, ?int $savedSearchId = null): Builder
+    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null, ?int $savedSearchId = null, ?int $tagId = null): Builder
     {
         $query = UserEntry::query()
             ->where('user_entries.user_id', $user->id)
@@ -59,6 +59,13 @@ class EntryQuery
                 ->select('entry_id'));
         }
 
+        if ($tagId !== null) {
+            $tag = $user->tags()->findOrFail($tagId);
+            $query->whereIn('user_entries.entry_id', DB::table('entry_tag')
+                ->where('tag_id', $tag->id)
+                ->select('entry_id'));
+        }
+
         return $query;
     }
 
@@ -83,6 +90,7 @@ class EntryQuery
             ->orderBy('user_entries.published_at', $direction)
             ->orderBy('user_entries.entry_id', $direction)
             ->limit($limit + 1)
+            ->withTagIds()
             ->with(['entry' => fn ($q) => $q->select(self::LIST_COLUMNS)->with('feed:id,title,url')])
             ->get();
 

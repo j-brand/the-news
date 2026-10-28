@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,6 +60,34 @@ class UserEntry extends Model
             'starred_changed_at' => 'datetime',
             'read_later_changed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Adds `tag_ids` (JSON array of the user's tags on the entry), read via tagIds().
+     *
+     * @param  Builder<UserEntry>  $query
+     */
+    public function scopeWithTagIds(Builder $query): void
+    {
+        if ($query->getQuery()->columns === null) {
+            $query->select('user_entries.*');
+        }
+
+        $query->selectRaw(
+            '(SELECT coalesce(json_agg(entry_tag.tag_id), \'[]\') FROM entry_tag
+              WHERE entry_tag.user_id = user_entries.user_id AND entry_tag.entry_id = user_entries.entry_id)::text AS tag_ids',
+        );
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function tagIds(): array
+    {
+        $raw = $this->getAttribute('tag_ids');
+        $ids = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($ids) ? array_values(array_map(intval(...), $ids)) : [];
     }
 
     /**

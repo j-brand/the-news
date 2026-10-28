@@ -16,6 +16,7 @@ export const useNavigationStore = defineStore('navigation', () => {
     const folders = computed(() => bootstrap.value?.folders ?? []);
     const subscriptions = computed(() => bootstrap.value?.subscriptions ?? []);
     const savedSearches = computed(() => bootstrap.value?.saved_searches ?? []);
+    const tags = computed(() => bootstrap.value?.tags ?? []);
     const counts = computed(
         () =>
             bootstrap.value?.counts ?? {
@@ -34,6 +35,7 @@ export const useNavigationStore = defineStore('navigation', () => {
                 unread_limit: 2000,
                 saved_limit: 1000,
                 read_days: 7,
+                tombstone_days: 30,
             },
     );
 
@@ -144,6 +146,45 @@ export const useNavigationStore = defineStore('navigation', () => {
         void persist();
     }
 
+    function tagName(tagId: number): string | undefined {
+        return tags.value.find((t) => t.id === tagId)?.name;
+    }
+
+    function countForTag(tagId: number): number {
+        return counts.value.tags?.[tagId] ?? 0;
+    }
+
+    /**
+     * The tag with this name, created locally (negative id) when unknown;
+     * the next sync replaces it with the server's.
+     */
+    function ensureTag(name: string): number {
+        const existing = tags.value.find(
+            (t) =>
+                t.name.toLocaleLowerCase('de') === name.toLocaleLowerCase('de'),
+        );
+
+        if (existing || !bootstrap.value) {
+            return existing?.id ?? 0;
+        }
+
+        const id = -Date.now();
+        bootstrap.value.tags = [...tags.value, { id, name, color: null }];
+        void persist();
+
+        return id;
+    }
+
+    function adjustTagCount(tagId: number, delta: number): void {
+        const current = bootstrap.value?.counts;
+
+        if (current) {
+            current.tags ??= {};
+            current.tags[tagId] = Math.max(0, countForTag(tagId) + delta);
+            void persist();
+        }
+    }
+
     function unreadForSavedSearch(savedSearchId: number): number {
         return counts.value.saved_searches?.[savedSearchId] ?? 0;
     }
@@ -223,6 +264,7 @@ export const useNavigationStore = defineStore('navigation', () => {
         loaded,
         folders,
         savedSearches,
+        tags,
         subscriptions,
         counts,
         offlineLimits,
@@ -239,6 +281,10 @@ export const useNavigationStore = defineStore('navigation', () => {
         totalUnread,
         adjust,
         clearUnread,
+        tagName,
+        countForTag,
+        ensureTag,
+        adjustTagCount,
         unreadForSavedSearch,
         savedSearchName,
         adjustSavedSearches,

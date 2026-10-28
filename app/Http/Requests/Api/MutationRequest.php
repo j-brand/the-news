@@ -21,10 +21,12 @@ class MutationRequest extends FormRequest
             'client_now' => ['required', 'date'],
             'mutations' => ['required', 'array', 'max:500'],
             'mutations.*.id' => ['required', 'uuid'],
-            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read'])],
+            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read', 'entry.tag', 'entry.untag'])],
             'mutations.*.client_ts' => ['required', 'date'],
 
-            'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set', 'integer'],
+            'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set,entry.tag,entry.untag', 'integer'],
+            'mutations.*.tag' => ['required_if:mutations.*.type,entry.tag', 'string', 'max:50'],
+            'mutations.*.tag_id' => ['required_if:mutations.*.type,entry.untag', 'integer'],
             'mutations.*.field' => ['required_if:mutations.*.type,entry.set', Rule::in(array_keys(MutationApplier::FIELDS))],
             'mutations.*.value' => ['required_if:mutations.*.type,entry.set', 'boolean'],
 
@@ -33,6 +35,7 @@ class MutationRequest extends FormRequest
             'mutations.*.scope.feed_id' => ['nullable', 'integer'],
             'mutations.*.scope.folder_id' => ['nullable', 'integer'],
             'mutations.*.scope.saved_search_id' => ['nullable', 'integer'],
+            'mutations.*.scope.tag_id' => ['nullable', 'integer'],
             'mutations.*.max_id' => ['required_if:mutations.*.type,entries.mark_read', 'integer', 'min:0'],
             'mutations.*.older_than_days' => ['nullable', 'integer', 'min:1', 'max:365'],
         ];

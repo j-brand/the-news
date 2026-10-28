@@ -33,6 +33,7 @@ export const router = createRouter({
         list('feed', '/r/feed/:feedId(\\d+)'),
         list('folder', '/r/folder/:folderId(\\d+)'),
         list('saved', '/r/saved/:savedSearchId(\\d+)'),
+        list('tag', '/r/tag/:tagId(\\d+)'),
         list('search', '/r/search', SearchView),
         { path: '/:pathMatch(.*)*', redirect: '/r/unread' },
     ],
@@ -56,6 +57,11 @@ export function scopeFromRoute(
 
     if (route.params.folderId) {
         return { view, folder_id: Number(route.params.folderId) };
+    }
+
+    // Tags are an archive: read articles are part of them.
+    if (route.params.tagId) {
+        return { view: 'all', tag_id: Number(route.params.tagId) };
     }
 
     if (route.params.savedSearchId) {

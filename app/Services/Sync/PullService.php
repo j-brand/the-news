@@ -39,6 +39,7 @@ class PullService
         NOT user_entries.is_hidden AND (
             user_entries.is_starred
             OR user_entries.is_read_later
+            OR EXISTS (SELECT 1 FROM entry_tag WHERE entry_tag.user_id = user_entries.user_id AND entry_tag.entry_id = user_entries.entry_id)
             OR (NOT user_entries.is_read AND user_entries.feed_id IN (SELECT feed_id FROM subscriptions WHERE subscriptions.user_id = ?))
             OR (user_entries.is_read AND user_entries.read_changed_at > ?)
         )
@@ -68,6 +69,7 @@ class PullService
                   WHERE saved_search_entries.user_id = user_entries.user_id
                   AND saved_search_entries.entry_id = user_entries.entry_id)::text as saved_search_ids',
             )
+            ->withTagIds()
             ->orderBy('user_entries.id')
             ->limit($pageSize + 1);
 
@@ -95,6 +97,7 @@ class PullService
                 'read_changed_at' => $row->read_changed_at?->toIso8601ZuluString('millisecond'),
                 'content_rev' => $row->content_rev,
                 'saved_search_ids' => json_decode((string) $row->getAttribute('saved_search_ids'), true),
+                'tag_ids' => $row->tagIds(),
                 // False: the client drops the entry (hidden, read long ago, …).
                 'offline' => (bool) $row->getAttribute('offline'),
             ])->all()),
@@ -105,6 +108,28 @@ class PullService
             // For "mark all as read" from the offline store.
             'high_water_mark' => $page->highWaterMark,
         ];
+    }
+
+    /**
+     * Entries removed from the user since the cursor (retention purge). Rows
+     * delivered again afterwards (re-subscribed) are not reported.
+     *
+     * @return list<int>
+     */
+    public function deletedSince(User $user, string $since): array
+    {
+        return array_values(DB::table('sync_tombstones')
+            ->where('sync_tombstones.user_id', $user->id)
+            ->where('entity', 'entry')
+            ->whereRaw('sync_tombstones.txid >= ?::xid8', [$since])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')
+                ->from('user_entries')
+                ->whereColumn('user_entries.user_id', 'sync_tombstones.user_id')
+                ->whereColumn('user_entries.entry_id', 'sync_tombstones.entity_id'))
+            ->distinct()
+            ->pluck('entity_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all());
     }
 
     private function snapshotXmin(): string
@@ -145,7 +170,7 @@ class PullService
         );
         $savedThreshold = $this->threshold(
             UserEntry::query()->where('user_id', $user->id)->where('is_hidden', false)
-                ->where(fn (Builder $q) => $q->where('is_starred', true)->orWhere('is_read_later', true)),
+                ->where(fn (Builder $q) => $this->savedCondition($q)),
             (int) config('thenews.offline.saved_limit'),
         );
 
@@ -156,7 +181,7 @@ class PullService
                     $unread->where('published_at', '>=', $unreadThreshold);
                 }
             })->orWhere(function (Builder $saved) use ($savedThreshold): void {
-                $saved->where(fn (Builder $s) => $s->where('is_starred', true)->orWhere('is_read_later', true));
+                $saved->where(fn (Builder $s) => $this->savedCondition($s));
                 if ($savedThreshold !== null) {
                     $saved->where('published_at', '>=', $savedThreshold);
                 }
@@ -164,6 +189,21 @@ class PullService
                 $read->where('is_read', true)->where('read_changed_at', '>', $this->readCutoff());
             });
         });
+    }
+
+    /**
+     * Kept regardless of read state: starred, read later or tagged.
+     *
+     * @param  Builder<UserEntry>  $query
+     */
+    private function savedCondition(Builder $query): void
+    {
+        $query->where('is_starred', true)
+            ->orWhere('is_read_later', true)
+            ->orWhereExists(fn ($tags) => $tags->selectRaw('1')
+                ->from('entry_tag')
+                ->whereColumn('entry_tag.user_id', 'user_entries.user_id')
+                ->whereColumn('entry_tag.entry_id', 'user_entries.entry_id'));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Services\Sync;
 
 use App\Enums\EntryView;
+use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserEntry;
 use App\Services\Reader\EntryQuery;
@@ -10,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Applies state changes sent by the reader. The format is the one the offline
@@ -33,7 +35,7 @@ class MutationApplier
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read', client_ts: string, entry_id?: int, field?: string, value?: bool, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
+     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag', client_ts: string, entry_id?: int, field?: string, value?: bool, tag?: string, tag_id?: int, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
      * @return array{applied: list<string>, skipped: list<string>}
      */
     public function apply(User $user, CarbonImmutable $clientNow, array $mutations): array
@@ -64,6 +66,8 @@ class MutationApplier
                 match ($mutation['type']) {
                     'entry.set' => $this->setField($user, $mutation, $at),
                     'entries.mark_read' => $this->markRead($user, $mutation, $at),
+                    'entry.tag' => $this->tag($user, $mutation),
+                    'entry.untag' => $this->untag($user, $mutation),
                 };
 
                 $applied[] = $mutation['id'];
@@ -92,7 +96,7 @@ class MutationApplier
      * Marks a list as read, limited to rows delivered up to the client's
      * high-water mark. A folder or saved search that no longer exists makes it a no-op.
      *
-     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null}, max_id?: int, older_than_days?: int|null}  $mutation
+     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}  $mutation
      */
     private function markRead(User $user, array $mutation, CarbonImmutable $at): void
     {
@@ -105,6 +109,7 @@ class MutationApplier
                 $scope['feed_id'] ?? null,
                 $scope['folder_id'] ?? null,
                 $scope['saved_search_id'] ?? null,
+                $scope['tag_id'] ?? null,
             );
         } catch (ModelNotFoundException) {
             return;
@@ -118,6 +123,56 @@ class MutationApplier
 
         $this->newerThan($query, 'read_changed_at', $at)
             ->update(['is_read' => true, 'read_changed_at' => $at]);
+    }
+
+    /**
+     * Adds a tag by name (created when new). Only for entries the user has.
+     *
+     * @param  array{entry_id?: int, tag?: string}  $mutation
+     */
+    private function tag(User $user, array $mutation): void
+    {
+        $entryId = $mutation['entry_id'] ?? 0;
+        $name = Str::limit(trim($mutation['tag'] ?? ''), 50, '');
+
+        if ($name === '' || ! UserEntry::query()->where('user_id', $user->id)->where('entry_id', $entryId)->exists()) {
+            return;
+        }
+
+        $tag = Tag::query()->firstOrCreate(['user_id' => $user->id, 'name' => $name]);
+        DB::table('entry_tag')->insertOrIgnore([
+            'tag_id' => $tag->id,
+            'entry_id' => $entryId,
+            'user_id' => $user->id,
+            'source' => 'manual',
+        ]);
+        $this->touch($user, $entryId);
+    }
+
+    /**
+     * @param  array{entry_id?: int, tag_id?: int}  $mutation
+     */
+    private function untag(User $user, array $mutation): void
+    {
+        $entryId = $mutation['entry_id'] ?? 0;
+
+        DB::table('entry_tag')
+            ->where('user_id', $user->id)
+            ->where('entry_id', $entryId)
+            ->where('tag_id', $mutation['tag_id'] ?? 0)
+            ->delete();
+        $this->touch($user, $entryId);
+    }
+
+    /**
+     * A no-op update moves the row's txid, so other devices sync the new tags.
+     */
+    private function touch(User $user, int $entryId): void
+    {
+        UserEntry::query()
+            ->where('user_id', $user->id)
+            ->where('entry_id', $entryId)
+            ->update(['content_rev' => DB::raw('content_rev')]);
     }
 
     /**

@@ -158,12 +158,15 @@ export const useSyncStore = defineStore('sync', () => {
     }
 
     async function pull(): Promise<void> {
-        let cursor = (await getMeta('cursor')) ?? null;
+        let cursor = await usableCursor();
         let page: string | null = null;
+        // A full sync replaces the store: whatever it does not send is gone.
+        const seen = new Set<number>();
 
         for (;;) {
             const response = await fetchSync(cursor, page);
             await applyStates(response.states, await pendingEntryIds());
+            response.states.forEach((state) => seen.add(state.id));
 
             if (response.next_page !== null) {
                 page = response.next_page;
@@ -188,6 +191,19 @@ export const useSyncStore = defineStore('sync', () => {
                 continue;
             }
 
+            const pending = await pendingEntryIds();
+            const removed =
+                cursor === null
+                    ? (
+                          (await db.entries
+                              .toCollection()
+                              .primaryKeys()) as number[]
+                      ).filter((id) => !seen.has(id))
+                    : (response.deleted ?? []);
+            await db.entries.bulkDelete(
+                removed.filter((id) => !pending.has(id)),
+            );
+
             await setMeta('userId', bootstrap.user.id);
             await setMeta('cursor', response.cursor);
             await setMeta('highWaterMark', response.high_water_mark);
@@ -195,6 +211,23 @@ export const useSyncStore = defineStore('sync', () => {
 
             return;
         }
+    }
+
+    /**
+     * The stored cursor, unless the last sync is so old that the server may
+     * already have dropped the tombstones since then.
+     */
+    async function usableCursor(): Promise<string | null> {
+        const cursor = (await getMeta('cursor')) ?? null;
+        const last = await getMeta('lastSyncAt');
+        const maxAgeMs =
+            (navigation.offlineLimits.tombstone_days - 1) * 86400_000;
+
+        return cursor !== null &&
+            last !== undefined &&
+            Date.now() - new Date(last).getTime() < maxAgeMs
+            ? cursor
+            : null;
     }
 
     async function fetchContent(): Promise<void> {

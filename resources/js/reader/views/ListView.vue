@@ -58,10 +58,18 @@ const title = computed(() => {
         return navigation.savedSearchName(scope.value.saved_search_id) ?? '';
     }
 
+    if (scope.value.tag_id !== undefined) {
+        return navigation.tagName(scope.value.tag_id) ?? '';
+    }
+
     return viewTitles.value[scope.value.view];
 });
 
 const count = computed(() => {
+    if (scope.value.tag_id !== undefined) {
+        return navigation.countForTag(scope.value.tag_id);
+    }
+
     switch (scope.value.view) {
         case 'starred':
             return navigation.counts.starred;

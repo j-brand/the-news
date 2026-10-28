@@ -5,6 +5,7 @@ namespace App\Services\Reader;
 use App\Http\Resources\FolderResource;
 use App\Http\Resources\SavedSearchResource;
 use App\Http\Resources\SubscriptionResource;
+use App\Http\Resources\TagResource;
 use App\Models\User;
 
 /**
@@ -31,6 +32,7 @@ class BootstrapData
             'saved_searches' => SavedSearchResource::collection(
                 $user->savedSearches()->orderBy('position')->orderBy('name')->get(),
             ),
+            'tags' => TagResource::collection($user->tags()->orderBy('name')->get()),
             'subscriptions' => SubscriptionResource::collection(
                 $user->subscriptions()->with('feed:id,title,url,site_url,icon_url,health')->get(),
             ),
@@ -40,6 +42,8 @@ class BootstrapData
                 'unread_limit' => (int) config('thenews.offline.unread_limit'),
                 'saved_limit' => (int) config('thenews.offline.saved_limit'),
                 'read_days' => (int) config('thenews.offline.read_days'),
+                // Older cursors miss deletions; the client then syncs from scratch.
+                'tombstone_days' => (int) config('thenews.maintenance.sync_days'),
             ],
             // Web Push: key for PushManager.subscribe(); null when not configured.
             'push' => [

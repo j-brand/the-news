@@ -36,6 +36,7 @@ class EntryController extends Controller
                 $request->integer('feed_id') ?: null,
                 $request->integer('folder_id') ?: null,
                 $request->integer('saved_search_id') ?: null,
+                $request->integer('tag_id') ?: null,
             ),
             $request->oldestFirst(),
             $request->cursor(),
@@ -56,6 +57,7 @@ class EntryController extends Controller
         $userEntry = UserEntry::query()
             ->where('user_id', $request->user()?->id)
             ->where('entry_id', $entryId)
+            ->withTagIds()
             ->with('entry.feed:id,title,url')
             ->firstOrFail();
 
@@ -71,6 +73,7 @@ class EntryController extends Controller
         $userEntries = UserEntry::query()
             ->where('user_id', $request->user()?->id)
             ->whereIn('entry_id', $request->ids())
+            ->withTagIds()
             ->with('entry.feed:id,title,url')
             ->get();
 
@@ -85,6 +88,7 @@ class EntryController extends Controller
         $userEntry = UserEntry::query()
             ->where('user_id', $request->user()?->id)
             ->where('entry_id', $entryId)
+            ->withTagIds()
             ->with('entry.feed:id,title,url')
             ->firstOrFail();
 

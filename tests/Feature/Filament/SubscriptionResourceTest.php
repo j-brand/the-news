@@ -4,10 +4,12 @@ use App\Enums\FeedType;
 use App\Filament\Resources\Folders\Pages\ListFolders;
 use App\Filament\Resources\SavedSearches\Pages\ListSavedSearches;
 use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
+use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Jobs\FetchFeedJob;
 use App\Models\Folder;
 use App\Models\SavedSearch;
 use App\Models\Subscription;
+use App\Models\Tag;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Http\UploadedFile;
@@ -145,4 +147,13 @@ test('selectors that find nothing do not create a feed', function () {
         ->assertNotified(__('The selectors find no articles.'));
 
     expect($this->user->subscriptions()->count())->toBe(0);
+});
+
+test('users only see their own tags', function () {
+    $mine = Tag::query()->create(['user_id' => $this->user->id, 'name' => 'Meins']);
+    $foreign = Tag::query()->create(['user_id' => User::factory()->create()->id, 'name' => 'Fremd']);
+
+    Livewire::test(ListTags::class)
+        ->assertCanSeeTableRecords([$mine])
+        ->assertCanNotSeeTableRecords([$foreign]);
 });

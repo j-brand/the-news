@@ -23,7 +23,7 @@ export async function pendingEntryIds(): Promise<Set<number>> {
 
     return new Set(
         items.flatMap(({ mutation }) =>
-            mutation.type === 'entry.set' ? [mutation.entry_id] : [],
+            'entry_id' in mutation ? [mutation.entry_id] : [],
         ),
     );
 }

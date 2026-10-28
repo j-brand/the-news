@@ -36,7 +36,8 @@ function sameScope(a: ListScope | null, b: ListScope): boolean {
         a.view === b.view &&
         a.feed_id === b.feed_id &&
         a.folder_id === b.folder_id &&
-        a.saved_search_id === b.saved_search_id
+        a.saved_search_id === b.saved_search_id &&
+        a.tag_id === b.tag_id
     );
 }
 
@@ -283,6 +284,51 @@ export const useEntriesStore = defineStore('entries', () => {
         await queue({ type: 'entry.set', entry_id: entry.id, field, value });
     }
 
+    async function addTag(entry: Entry, name: string): Promise<void> {
+        const trimmed = name.trim().slice(0, 50);
+        const tagId = trimmed ? navigation.ensureTag(trimmed) : 0;
+
+        if (tagId === 0 || entry.tag_ids.includes(tagId)) {
+            return;
+        }
+
+        entry.tag_ids = [...entry.tag_ids, tagId];
+        navigation.adjustTagCount(tagId, 1);
+        await db.entries.update(entry.id, { tag_ids: [...entry.tag_ids] });
+        await queue({ type: 'entry.tag', entry_id: entry.id, tag: trimmed });
+    }
+
+    async function removeTag(entry: Entry, tagId: number): Promise<void> {
+        if (!entry.tag_ids.includes(tagId)) {
+            return;
+        }
+
+        entry.tag_ids = entry.tag_ids.filter((id) => id !== tagId);
+        navigation.adjustTagCount(tagId, -1);
+        await db.entries.update(entry.id, { tag_ids: [...entry.tag_ids] });
+
+        if (tagId > 0) {
+            await queue({
+                type: 'entry.untag',
+                entry_id: entry.id,
+                tag_id: tagId,
+            });
+
+            return;
+        }
+
+        // Created offline: the server does not know it yet, so drop the queued entry.tag instead.
+        const name = navigation.tagName(tagId);
+        await db.outbox
+            .filter(
+                ({ mutation }) =>
+                    mutation.type === 'entry.tag' &&
+                    mutation.entry_id === entry.id &&
+                    mutation.tag === name,
+            )
+            .delete();
+    }
+
     function toggle(entry: Entry, field: EntryField): Promise<void> {
         return setFlag(entry, field, !entry[FLAG[field]]);
     }
@@ -362,6 +408,8 @@ export const useEntriesStore = defineStore('entries', () => {
         find,
         setFlag,
         toggle,
+        addTag,
+        removeTag,
         markAllRead,
     };
 });

@@ -48,6 +48,13 @@ export function matchesScope(
     }
 
     if (
+        scope.tag_id !== undefined &&
+        !(entry.tag_ids ?? []).includes(scope.tag_id)
+    ) {
+        return false;
+    }
+
+    if (
         scope.saved_search_id !== undefined &&
         !(entry.saved_search_ids ?? []).includes(scope.saved_search_id)
     ) {
@@ -117,6 +124,7 @@ export async function applyStates(
                       is_starred: state.is_starred,
                       is_read_later: state.is_read_later,
                       read_changed_at: state.read_changed_at,
+                      tag_ids: state.tag_ids ?? [],
                   };
             const savedSearchIds = state.saved_search_ids ?? [];
 
@@ -145,6 +153,7 @@ export async function applyStates(
                 is_read_later: state.is_read_later,
                 read_changed_at: state.read_changed_at,
                 content_rev: state.content_rev,
+                tag_ids: state.tag_ids ?? [],
                 feed_title: '',
                 title: null,
                 url: null,

@@ -35,6 +35,14 @@ return [
         'max_page_size' => 100,
     ],
 
+    // Housekeeping (maintenance:prune). Clients offline for longer than
+    // `sync_days` miss tombstones and do a full sync instead.
+    'maintenance' => [
+        'fetch_logs_days' => 30,
+        'sync_days' => 30,
+        'notifications_days' => 90,
+    ],
+
     // What the PWA keeps for offline reading (see App\Services\Sync\PullService).
     'offline' => [
         'unread_limit' => 2000,

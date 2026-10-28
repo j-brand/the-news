@@ -10,6 +10,7 @@ import {
     Rss,
     Search,
     Settings2,
+    Tag as TagIcon,
     Star,
     Sun,
     UserCog,
@@ -108,6 +109,31 @@ async function logOut(): Promise<void> {
                     <template #icon
                         ><Search class="size-4 shrink-0"
                     /></template>
+                </DrawerLink>
+            </template>
+
+            <template v-if="navigation.tags.some((tag) => tag.id > 0)">
+                <div
+                    class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                >
+                    {{ $t('Tags') }}
+                </div>
+                <DrawerLink
+                    v-for="tag in navigation.tags.filter((t) => t.id > 0)"
+                    :key="tag.id"
+                    :to="{ name: 'tag', params: { tagId: tag.id } }"
+                    :label="tag.name"
+                    :count="navigation.countForTag(tag.id)"
+                    @navigate="emit('navigate')"
+                >
+                    <template #icon>
+                        <TagIcon
+                            class="size-4 shrink-0"
+                            :style="
+                                tag.color ? { color: tag.color } : undefined
+                            "
+                        />
+                    </template>
                 </DrawerLink>
             </template>
 

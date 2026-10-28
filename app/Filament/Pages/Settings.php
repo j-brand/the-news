@@ -58,6 +58,7 @@ class Settings extends Page implements HasTable
         $user = $this->user();
 
         $this->form->fill([
+            'retention_days' => $user->settings['retention_days'] ?? null,
             'duplicates' => $user->duplicateSettings(),
             'telegram_chat_id' => $user->telegram_chat_id,
         ]);
@@ -68,6 +69,17 @@ class Settings extends Page implements HasTable
         return $schema
             ->statePath('data')
             ->components([
+                Section::make(__('Retention'))
+                    ->description(__('Starred, read-later and tagged articles are always kept.'))
+                    ->schema([
+                        TextInput::make('retention_days')
+                            ->label(__('Keep articles (days)'))
+                            ->numeric()
+                            ->minValue(1)
+                            ->maxValue(3650)
+                            ->placeholder((string) config('thenews.entries.retention_days'))
+                            ->helperText(__('Can be overridden per feed. Empty uses the default.')),
+                    ]),
                 Section::make(__('Duplicates'))
                     ->description(__('Articles that arrive through several feeds are only shown once.'))
                     ->columns(2)
@@ -130,7 +142,11 @@ class Settings extends Page implements HasTable
         $data = $this->form->getState();
         $user = $this->user();
 
-        $user->settings = [...($user->settings ?? []), 'duplicates' => $data['duplicates']];
+        $user->settings = [
+            ...($user->settings ?? []),
+            'retention_days' => filled($data['retention_days']) ? (int) $data['retention_days'] : null,
+            'duplicates' => $data['duplicates'],
+        ];
         $user->telegram_chat_id = filled($data['telegram_chat_id']) ? (string) $data['telegram_chat_id'] : null;
         $user->save();
 

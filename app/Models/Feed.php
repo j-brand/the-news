@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $last_http_status
  * @property string $entries_per_day
  * @property Carbon|null $disabled_at
+ * @property Carbon|null $icon_checked_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -97,6 +98,7 @@ class Feed extends Model
             'last_success_at' => 'datetime',
             'next_check_at' => 'datetime',
             'disabled_at' => 'datetime',
+            'icon_checked_at' => 'datetime',
             'entries_per_day' => 'decimal:2',
         ];
     }

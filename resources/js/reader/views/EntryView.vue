@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchEntry, fetchFullText } from '../api/client';
 import type { Entry, EntryDetail } from '../api/types';
+import TagEditor from '../components/TagEditor.vue';
 import { db } from '../db/schema';
 import { displayHtml } from '../lib/content';
 import { formatLong } from '../lib/time';
@@ -329,6 +330,7 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                         {{ formatLong(entry.published_at) }}
                     </time>
                 </p>
+                <TagEditor :entry="entry" />
 
                 <div v-if="loading && !detail" class="mt-6 space-y-3">
                     <Skeleton class="h-4 w-full" />

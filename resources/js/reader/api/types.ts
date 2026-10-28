@@ -29,11 +29,20 @@ export type SavedSearch = {
     position: number;
 };
 
+export type Tag = {
+    /** Negative for tags created offline that the server does not know yet. */
+    id: number;
+    name: string;
+    color: string | null;
+};
+
 export type Counts = {
     /** Feed id => unread count. */
     unread: Record<string, number>;
     /** Saved search id => unread count. */
     saved_searches: Record<string, number>;
+    /** Tag id => number of articles (read or not). */
+    tags?: Record<string, number>;
     starred: number;
     read_later: number;
 };
@@ -47,6 +56,7 @@ export type Bootstrap = {
     };
     folders: Folder[];
     saved_searches: SavedSearch[];
+    tags: Tag[];
     subscriptions: Subscription[];
     counts: Counts;
     push: {
@@ -57,6 +67,7 @@ export type Bootstrap = {
         unread_limit: number;
         saved_limit: number;
         read_days: number;
+        tombstone_days: number;
     };
     server_time: string;
 };
@@ -76,6 +87,7 @@ export type Entry = {
     is_read_later: boolean;
     read_changed_at: string | null;
     content_rev: number;
+    tag_ids: number[];
 };
 
 export type EntryDetail = Entry & {
@@ -95,10 +107,13 @@ export type ListScope = {
     feed_id?: number;
     folder_id?: number;
     saved_search_id?: number;
+    tag_id?: number;
 };
 
 export type Mutation = { id: string; client_ts: string } & (
     | { type: 'entry.set'; entry_id: number; field: EntryField; value: boolean }
+    | { type: 'entry.tag'; entry_id: number; tag: string }
+    | { type: 'entry.untag'; entry_id: number; tag_id: number }
     | {
           type: 'entries.mark_read';
           scope: ListScope;
@@ -124,6 +139,7 @@ export type EntryState = Pick<
     | 'is_read_later'
     | 'read_changed_at'
     | 'content_rev'
+    | 'tag_ids'
 > & {
     saved_search_ids: number[];
     /** False: the entry no longer belongs on the device. */
@@ -137,6 +153,8 @@ export type SyncPage = {
     high_water_mark: number;
     /** Only on the last page. */
     bootstrap?: Bootstrap;
+    /** Last page of an incremental sync: entries removed on the server. */
+    deleted?: number[];
 };
 
 export type SearchPage = {
