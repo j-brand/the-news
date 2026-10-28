@@ -5,6 +5,7 @@ import {
     Inbox,
     List,
     LogOut,
+    Plus,
     Monitor,
     Moon,
     Rss,
@@ -168,9 +169,17 @@ async function logOut(): Promise<void> {
             </template>
 
             <div
-                class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                class="mt-4 mb-1 flex items-center px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
             >
-                {{ $t('Feeds') }}
+                <span class="flex-1">{{ $t('Feeds') }}</span>
+                <button
+                    type="button"
+                    class="rounded p-1 hover:bg-sidebar-accent"
+                    :aria-label="$t('Add feed')"
+                    @click="ui.openAddFeed()"
+                >
+                    <Plus class="size-4" />
+                </button>
             </div>
 
             <div v-for="folder in navigation.folders" :key="folder.id">

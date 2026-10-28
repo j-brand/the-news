@@ -11,6 +11,8 @@ enum FeedType: string implements HasLabel
     case Mastodon = 'mastodon';
     case Bluesky = 'bluesky';
     case Scraper = 'scraper';
+    /** Per-user collection of links saved for later; never fetched. */
+    case Saved = 'saved';
 
     public function getLabel(): string
     {
@@ -20,6 +22,7 @@ enum FeedType: string implements HasLabel
             self::Mastodon => 'Mastodon',
             self::Bluesky => 'Bluesky',
             self::Scraper => __('Web page'),
+            self::Saved => __('Saved links'),
         };
     }
 }

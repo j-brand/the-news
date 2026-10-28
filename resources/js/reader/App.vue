@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
 import { login } from '@/routes';
+import AddFeedDialog from './components/AddFeedDialog.vue';
 import ReaderDrawer from './components/ReaderDrawer.vue';
 import ShortcutsDialog from './components/ShortcutsDialog.vue';
 import { useReaderShortcuts } from './lib/shortcuts';
@@ -68,6 +69,7 @@ onMounted(async () => {
         </div>
 
         <ShortcutsDialog />
+        <AddFeedDialog />
         <Toaster position="bottom-center" />
     </div>
 </template>

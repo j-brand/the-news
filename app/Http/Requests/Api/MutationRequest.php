@@ -23,12 +23,14 @@ class MutationRequest extends FormRequest
             'user_id' => ['nullable', 'integer'],
             'mutations' => ['required', 'array', 'max:500'],
             'mutations.*.id' => ['required', 'uuid'],
-            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read', 'entry.tag', 'entry.untag'])],
+            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read', 'entry.tag', 'entry.untag', 'link.save'])],
             'mutations.*.client_ts' => ['required', 'date'],
 
             'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set,entry.tag,entry.untag', 'integer'],
             'mutations.*.tag' => ['required_if:mutations.*.type,entry.tag', 'nullable', 'string', 'max:50'],
             'mutations.*.tag_id' => ['nullable', 'integer'],
+            'mutations.*.url' => ['required_if:mutations.*.type,link.save', 'nullable', 'string', 'max:2000', 'url:http,https'],
+            'mutations.*.title' => ['nullable', 'string', 'max:300'],
             'mutations.*.field' => ['required_if:mutations.*.type,entry.set', Rule::in(array_keys(MutationApplier::FIELDS))],
             'mutations.*.value' => ['required_if:mutations.*.type,entry.set', 'boolean'],
 

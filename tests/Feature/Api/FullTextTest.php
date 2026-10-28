@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Feeds\Parsing\ParsedFeed;
 use App\Services\Feeds\Parsing\ParsedItem;
+use App\Services\FullText\FullTextFetcher;
 use App\Services\Ingest\EntryIngestor;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -104,4 +105,21 @@ test('a rule that sets read later queues the full text', function () {
     ]));
 
     Queue::assertPushedOn('fulltext', FetchFullTextJob::class);
+});
+
+test('a saved link gets the page title and a summary from its full text', function () {
+    Http::fake(['https://blog.example.org/rss-lesen' => Http::response(fixtureBody('html/fulltext/blog-article.html'))]);
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed, [
+        'url' => 'https://blog.example.org/rss-lesen',
+        'title' => 'https://blog.example.org/rss-lesen',
+        'content_html' => null,
+        'summary' => null,
+    ]);
+
+    app(FullTextFetcher::class)->fetch($userEntry->entry);
+
+    $entry = $userEntry->entry->fresh();
+    expect($entry->title)->toBe('Warum ich wieder RSS lese')
+        ->and($entry->summary)->toStartWith('Vor ein paar Jahren habe ich meinen Feed-Reader');
 });

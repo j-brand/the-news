@@ -2,6 +2,7 @@
 
 namespace App\Actions\Feeds;
 
+use App\Enums\FeedType;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Url;
@@ -24,7 +25,10 @@ class ExportOpml
 
         $body = $opml->appendChild($dom->createElement('body'));
 
-        $subscriptions = $user->subscriptions()->with(['feed', 'folder'])->get()
+        // Saved links are no real feed and cannot be exported as one.
+        $subscriptions = $user->subscriptions()->with(['feed', 'folder'])
+            ->whereRelation('feed', 'type', '!=', FeedType::Saved)
+            ->get()
             ->sortBy(fn (Subscription $s) => mb_strtolower($s->displayTitle()));
 
         foreach ($subscriptions->whereNull('folder_id') as $subscription) {

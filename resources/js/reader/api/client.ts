@@ -1,7 +1,9 @@
 import BootstrapController from '@/actions/App/Http/Controllers/Api/V1/BootstrapController';
 import EntryController from '@/actions/App/Http/Controllers/Api/V1/EntryController';
 import MutationController from '@/actions/App/Http/Controllers/Api/V1/MutationController';
+import FolderController from '@/actions/App/Http/Controllers/Api/V1/FolderController';
 import PushSubscriptionController from '@/actions/App/Http/Controllers/Api/V1/PushSubscriptionController';
+import SubscriptionController from '@/actions/App/Http/Controllers/Api/V1/SubscriptionController';
 import SavedSearchController from '@/actions/App/Http/Controllers/Api/V1/SavedSearchController';
 import SearchController from '@/actions/App/Http/Controllers/Api/V1/SearchController';
 import SyncController from '@/actions/App/Http/Controllers/Api/V1/SyncController';
@@ -10,11 +12,14 @@ import type {
     Bootstrap,
     EntryDetail,
     EntryPage,
+    FeedCandidate,
+    Folder,
     ListScope,
     Mutation,
     MutationResult,
     SavedSearch,
     SearchPage,
+    Subscription,
     SyncPage,
 } from './types';
 import { ApiError } from './errors';
@@ -41,7 +46,7 @@ export function xsrfToken(): string {
  */
 async function request<T>(
     url: string,
-    init: { method?: 'GET' | 'POST' | 'DELETE'; body?: string } = {},
+    init: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: string } = {},
 ): Promise<T> {
     const response = await fetch(url, {
         credentials: 'same-origin',
@@ -190,4 +195,63 @@ export function unregisterPushSubscription(endpoint: string): Promise<void> {
         method: 'DELETE',
         body: JSON.stringify({ endpoint }),
     });
+}
+
+/** Feed candidates for a website, feed URL, YouTube channel, Mastodon or Bluesky account. */
+export async function discoverFeeds(input: string): Promise<FeedCandidate[]> {
+    const response = await request<{ data: FeedCandidate[] }>(
+        SubscriptionController.discover.url(),
+        { method: 'POST', body: JSON.stringify({ input }) },
+    );
+
+    return response.data;
+}
+
+export async function subscribe(
+    candidate: FeedCandidate,
+    options: { folderId?: number | null; title?: string },
+): Promise<Subscription> {
+    const response = await request<{ data: Subscription }>(
+        SubscriptionController.store.url(),
+        {
+            method: 'POST',
+            body: JSON.stringify({
+                candidate: candidate.token,
+                folder_id: options.folderId ?? null,
+                title: options.title || null,
+            }),
+        },
+    );
+
+    return response.data;
+}
+
+export async function updateSubscription(
+    id: number,
+    changes: { title_override?: string | null; folder_id?: number | null },
+): Promise<Subscription> {
+    const response = await request<{ data: Subscription }>(
+        SubscriptionController.update.url(id),
+        { method: 'PATCH', body: JSON.stringify(changes) },
+    );
+
+    return response.data;
+}
+
+export function unsubscribe(id: number): Promise<void> {
+    return request(SubscriptionController.destroy.url(id), {
+        method: 'DELETE',
+    });
+}
+
+export async function createFolder(name: string): Promise<Folder> {
+    const response = await request<{ data: Folder }>(
+        FolderController.store.url(),
+        {
+            method: 'POST',
+            body: JSON.stringify({ name }),
+        },
+    );
+
+    return response.data;
 }

@@ -25,6 +25,19 @@
             "type": "image/png",
             "purpose": "maskable"
         },
-        { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
-    ]
+        {
+            "src": "/icons/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml"
+        }
+    ],
+    "share_target": {
+        "action": "/r/share",
+        "method": "GET",
+        "params": {
+            "title": "title",
+            "text": "text",
+            "url": "url"
+        }
+    }
 }

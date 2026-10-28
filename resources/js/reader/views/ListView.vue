@@ -146,7 +146,7 @@ async function refresh(): Promise<void> {
                     }"
                 />
             </Button>
-            <ListMenu :can-show-read="canShowRead" />
+            <ListMenu :can-show-read="canShowRead" :feed-id="scope.feed_id" />
         </template>
 
         <EntryList class="flex-1" :mode="viewMode" />

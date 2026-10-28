@@ -4,6 +4,7 @@ import type { EntryView as EntryViewName, ListScope } from './api/types';
 import EntryView from './views/EntryView.vue';
 import ListView from './views/ListView.vue';
 import SearchView from './views/SearchView.vue';
+import ShareView from './views/ShareView.vue';
 
 /** Each list route has a child `<name>.entry` that opens an article. */
 function list(
@@ -35,6 +36,7 @@ export const router = createRouter({
         list('saved', '/r/saved/:savedSearchId(\\d+)'),
         list('tag', '/r/tag/:tagId(\\d+)'),
         list('search', '/r/search', SearchView),
+        { path: '/r/share', name: 'share', component: ShareView },
         { path: '/:pathMatch(.*)*', redirect: '/r/unread' },
     ],
 });

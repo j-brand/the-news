@@ -16,6 +16,16 @@ export type ReadingSettings = {
 export const useUiStore = defineStore('ui', () => {
     const drawerOpen = ref(false);
     const shortcutsOpen = ref(false);
+    /** "Add feed" dialog, optionally prefilled (e.g. from a shared link). */
+    const addFeed = ref<{ open: boolean; input: string }>({
+        open: false,
+        input: '',
+    });
+
+    function openAddFeed(input = ''): void {
+        drawerOpen.value = false;
+        addFeed.value = { open: true, input };
+    }
     /** In feed and folder lists: show read entries too, not only unread ones. */
     const showRead = useLocalStorage('reader.showRead', false);
     const order = useLocalStorage<'newest' | 'oldest'>(
@@ -46,6 +56,8 @@ export const useUiStore = defineStore('ui', () => {
     return {
         drawerOpen,
         shortcutsOpen,
+        addFeed,
+        openAddFeed,
         showRead,
         order,
         viewMode,

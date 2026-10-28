@@ -114,6 +114,7 @@ export type Mutation = { id: string; client_ts: string } & (
     | { type: 'entry.set'; entry_id: number; field: EntryField; value: boolean }
     | { type: 'entry.tag'; entry_id: number; tag: string }
     | { type: 'entry.untag'; entry_id: number; tag_id?: number; tag?: string }
+    | { type: 'link.save'; url: string; title?: string }
     | {
           type: 'entries.mark_read';
           scope: ListScope;
@@ -163,3 +164,11 @@ export type SearchPage = {
 };
 
 export type ViewMode = 'list' | 'magazine' | 'cards';
+
+/** A feed found for a pasted address; the token proves the server found it. */
+export type FeedCandidate = {
+    title: string | null;
+    url: string;
+    type: string;
+    token: string;
+};

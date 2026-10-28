@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\EntryController;
+use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\MutationController;
 use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\SavedSearchController;
 use App\Http\Controllers\Api\V1\SearchController;
+use App\Http\Controllers\Api\V1\SubscriptionController;
 use App\Http\Controllers\Api\V1\SyncController;
 use App\Http\Controllers\ReaderController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +28,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sync', SyncController::class)->name('sync');
         Route::get('search', SearchController::class)->name('search');
         Route::post('saved-searches', [SavedSearchController::class, 'store'])->name('saved-searches.store');
+        // Discovery fetches remote pages: rate limited.
+        Route::post('discover', [SubscriptionController::class, 'discover'])->middleware('throttle:30,1')->name('discover');
+        Route::post('subscriptions', [SubscriptionController::class, 'store'])->name('subscriptions.store');
+        Route::patch('subscriptions/{subscriptionId}', [SubscriptionController::class, 'update'])->whereNumber('subscriptionId')->name('subscriptions.update');
+        Route::delete('subscriptions/{subscriptionId}', [SubscriptionController::class, 'destroy'])->whereNumber('subscriptionId')->name('subscriptions.destroy');
+        Route::post('folders', [FolderController::class, 'store'])->name('folders.store');
         Route::post('push-subscriptions', [PushSubscriptionController::class, 'store'])->name('push-subscriptions.store');
         Route::delete('push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('push-subscriptions.destroy');
     });

@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\Http;
 
 function extractFullText(string $url): ?string
 {
-    return app(FullTextExtractor::class)->extract($url);
+    return app(FullTextExtractor::class)->extract($url)?->html;
 }
 
 test('a site config picks the body, strips clutter and follows next pages', function () {

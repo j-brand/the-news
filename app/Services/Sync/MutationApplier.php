@@ -3,12 +3,17 @@
 namespace App\Services\Sync;
 
 use App\Enums\EntryView;
+use App\Enums\FeedType;
 use App\Jobs\FetchFullTextJob;
+use App\Models\Entry;
+use App\Models\Feed;
+use App\Models\Subscription;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserEntry;
 use App\Services\Reader\EntryQuery;
 use App\Support\Postgres;
+use App\Support\Url;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -37,7 +42,7 @@ class MutationApplier
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag', client_ts: string, entry_id?: int, field?: string, value?: bool, tag?: string, tag_id?: int, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
+     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag'|'link.save', client_ts: string, entry_id?: int, field?: string, value?: bool, tag?: string, tag_id?: int, url?: string, title?: string|null, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
      * @return array{applied: list<string>, skipped: list<string>}
      */
     public function apply(User $user, CarbonImmutable $clientNow, array $mutations): array
@@ -70,6 +75,7 @@ class MutationApplier
                     'entries.mark_read' => $this->markRead($user, $mutation, $at),
                     'entry.tag' => $this->tag($user, $mutation),
                     'entry.untag' => $this->untag($user, $mutation),
+                    'link.save' => $this->saveLink($user, $mutation, $at),
                 };
 
                 $applied[] = $mutation['id'];
@@ -180,6 +186,52 @@ class MutationApplier
             ->where('tag_id', $tagId)
             ->delete();
         $this->touch($user, $entryId);
+    }
+
+    /**
+     * "Read later" for any link (e.g. shared from another app): an entry in
+     * the user's "saved links" feed, completed by the full-text job.
+     *
+     * @param  array{url?: string, title?: string|null}  $mutation
+     */
+    private function saveLink(User $user, array $mutation, CarbonImmutable $at): void
+    {
+        $url = trim($mutation['url'] ?? '');
+
+        if (! Url::isHttp($url)) {
+            return;
+        }
+
+        $feedUrl = "the-news:saved:{$user->id}";
+        $feed = Feed::query()->firstOrCreate(
+            ['url_hash' => Feed::hashFor($feedUrl)],
+            ['url' => $feedUrl, 'type' => FeedType::Saved, 'title' => __('Saved links')],
+        );
+        Subscription::query()->firstOrCreate(['user_id' => $user->id, 'feed_id' => $feed->id]);
+
+        $title = trim((string) ($mutation['title'] ?? ''));
+        $entry = Entry::query()->firstOrCreate(
+            ['feed_id' => $feed->id, 'guid_hash' => hash('sha256', $url)],
+            [
+                'guid' => $url,
+                'url' => $url,
+                'url_hash' => hash('sha256', Url::normalize($url)),
+                // Replaced by the page title once the full text is in.
+                'title' => $title !== '' ? Str::limit($title, 300, '') : $url,
+                'published_at' => $at,
+                'content_hash' => hash('sha256', $url),
+            ],
+        );
+
+        $userEntry = UserEntry::query()->firstOrNew(['user_id' => $user->id, 'entry_id' => $entry->id]);
+        $userEntry->fill([
+            'feed_id' => $feed->id,
+            'published_at' => $userEntry->published_at ?? $entry->published_at,
+            'is_read_later' => true,
+            'read_later_changed_at' => Postgres::timestamp($at),
+        ])->save();
+
+        FetchFullTextJob::queueMissing([$entry->id]);
     }
 
     /**

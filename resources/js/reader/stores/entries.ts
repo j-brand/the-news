@@ -440,6 +440,24 @@ export const useEntriesStore = defineStore('entries', () => {
         }
     }
 
+    /**
+     * "Read later" for any link; queued, so it also works offline. The entry
+     * appears with the next sync.
+     */
+    async function saveLink(url: string, title: string): Promise<boolean> {
+        const stored = await commit(() =>
+            enqueue(
+                mutation({ type: 'link.save', url, title: title || undefined }),
+            ),
+        );
+
+        if (stored) {
+            toast.success(trans('Saved for later.'));
+        }
+
+        return stored;
+    }
+
     function toggle(entry: Entry, field: EntryField): Promise<void> {
         return setFlag(entry, field, !entry[FLAG[field]]);
     }
@@ -537,6 +555,7 @@ export const useEntriesStore = defineStore('entries', () => {
         toggle,
         addTag,
         removeTag,
+        saveLink,
         markAllRead,
     };
 });

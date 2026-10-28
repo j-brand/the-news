@@ -52,13 +52,13 @@ class FullTextExtractor
     ) {}
 
     /**
-     * Sanitized article HTML, or null when nothing usable was found.
+     * The sanitized article (and the page title), or null when nothing usable was found.
      *
      * @param  bool  $interactive  a web request is waiting: keep it short (one PHP worker is blocked)
      *
      * @throws HttpFetchException
      */
-    public function extract(string $url, bool $interactive = false): ?string
+    public function extract(string $url, bool $interactive = false): ?ExtractedArticle
     {
         $this->timeout = $interactive ? self::INTERACTIVE_TIMEOUT : null;
         $this->deadline = $interactive ? microtime(true) + self::INTERACTIVE_BUDGET_SECONDS : null;
@@ -102,7 +102,20 @@ class FullTextExtractor
 
         $sanitized = $this->sanitizer->sanitize($html, $url);
 
-        return mb_strlen($this->sanitizer->toPlainText($sanitized)) >= self::MIN_TEXT_LENGTH ? $sanitized : null;
+        return $sanitized !== null && mb_strlen($this->sanitizer->toPlainText($sanitized)) >= self::MIN_TEXT_LENGTH
+            ? new ExtractedArticle($sanitized, $this->pageTitle($document))
+            : null;
+    }
+
+    private function pageTitle(DOMDocument $document): ?string
+    {
+        $xpath = new DOMXPath($document);
+        $title = $this->query($xpath, '//meta[@property="og:title"]/@content')[0]->nodeValue
+            ?? $this->query($xpath, '//title')[0]->textContent
+            ?? null;
+        $title = trim((string) preg_replace('/\s+/u', ' ', (string) $title));
+
+        return $title !== '' ? mb_substr($title, 0, 300) : null;
     }
 
     private function hasTime(): bool

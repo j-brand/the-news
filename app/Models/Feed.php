@@ -135,6 +135,7 @@ class Feed extends Model
     public function scopeDue(Builder $query): void
     {
         $query->whereNull('disabled_at')
+            ->where('type', '!=', FeedType::Saved)
             ->where(fn (Builder $q) => $q->whereNull('next_check_at')->orWhere('next_check_at', '<=', now()))
             ->whereHas('subscriptions');
     }
