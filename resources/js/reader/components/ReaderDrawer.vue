@@ -2,6 +2,7 @@
 import {
     Bookmark,
     ChevronRight,
+    FolderPlus,
     Inbox,
     List,
     LogOut,
@@ -23,6 +24,7 @@ import { useAppearance } from '@/composables/useAppearance';
 import { home } from '@/routes';
 import { edit as profileEdit } from '@/routes/profile';
 import { signOut } from '../api/client';
+import { promptNewFolder } from '../lib/folders';
 import { disablePush } from '../lib/push';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
@@ -179,6 +181,16 @@ async function logOut(): Promise<void> {
                     @click="ui.openAddFeed()"
                 >
                     <Plus class="size-4" />
+                </button>
+                <button
+                    type="button"
+                    class="rounded p-1 hover:bg-sidebar-accent disabled:opacity-50"
+                    :aria-label="$t('New folder')"
+                    :title="$t('New folder')"
+                    :disabled="!sync.online"
+                    @click="promptNewFolder"
+                >
+                    <FolderPlus class="size-4" />
                 </button>
             </div>
 

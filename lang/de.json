@@ -703,5 +703,7 @@
     "Queue": "Warteschlange",
     "Queued jobs": "Wartende Jobs",
     "Reason": "Grund",
-    "Scheduler": "Scheduler"
+    "Scheduler": "Scheduler",
+    "A folder with this name already exists.": "Einen Ordner mit diesem Namen gibt es schon.",
+    "New folder": "Neuer Ordner"
 }

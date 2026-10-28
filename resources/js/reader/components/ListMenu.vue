@@ -20,6 +20,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { unsubscribe, updateSubscription } from '../api/client';
+import { promptNewFolder } from '../lib/folders';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
@@ -77,6 +78,14 @@ async function moveTo(folderId: string): Promise<void> {
                 folder_id: folderId === '' ? null : Number(folderId),
             }),
         );
+    }
+}
+
+async function moveToNewFolder(): Promise<void> {
+    const folderId = await promptNewFolder();
+
+    if (folderId !== null) {
+        await moveTo(String(folderId));
     }
 }
 
@@ -192,6 +201,10 @@ function markAll(): void {
                                 {{ folder.name }}
                             </DropdownMenuRadioItem>
                         </DropdownMenuRadioGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem @select="moveToNewFolder">
+                            {{ $t('New folder…') }}
+                        </DropdownMenuItem>
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuItem
