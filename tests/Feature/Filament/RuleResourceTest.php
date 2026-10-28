@@ -1,0 +1,110 @@
+<?php
+
+use App\Enums\RuleKind;
+use App\Filament\Pages\Settings;
+use App\Filament\Resources\Filters\Pages\ListFilters;
+use App\Filament\Resources\Rules\Pages\ListRules;
+use App\Models\Rule;
+use App\Models\Subscription;
+use App\Models\User;
+use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Repeater;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
+});
+
+/**
+ * @return array<string, mixed>
+ */
+function ruleFormData(string $operator = 'contains', string $value = 'KI', string $action = 'star'): array
+{
+    return [
+        'name' => 'KI-Artikel',
+        'enabled' => true,
+        'conditions' => ['match' => 'all', 'groups' => [
+            ['match' => 'all', 'conditions' => [['field' => 'title', 'operator' => $operator, 'value' => $value]]],
+        ]],
+        'actions' => [['type' => $action]],
+    ];
+}
+
+test('rules and filters only show the users own records of their kind', function () {
+    $rule = Rule::factory()->for($this->user)->create();
+    $filter = Rule::factory()->for($this->user)->filter()->create();
+    $foreign = Rule::factory()->create();
+
+    Livewire::test(ListRules::class)
+        ->assertCanSeeTableRecords([$rule])
+        ->assertCanNotSeeTableRecords([$filter, $foreign]);
+    Livewire::test(ListFilters::class)
+        ->assertCanSeeTableRecords([$filter])
+        ->assertCanNotSeeTableRecords([$rule, $foreign]);
+});
+
+test('a new rule is stored as condition tree for the current user', function () {
+    $undo = Repeater::fake();
+
+    Livewire::test(ListRules::class)
+        ->callAction('create', data: ruleFormData())
+        ->assertHasNoFormErrors();
+
+    $undo();
+    $rule = Rule::query()->sole();
+    expect($rule->user_id)->toBe($this->user->id)
+        ->and($rule->kind)->toBe(RuleKind::Rule)
+        // jsonb reorders object keys, so compare without key order.
+        ->and($rule->conditions)->toEqual(['match' => 'all', 'groups' => [
+            ['match' => 'all', 'conditions' => [['field' => 'title', 'operator' => 'contains', 'value' => 'KI']]],
+        ]])
+        ->and($rule->actions)->toBe([['type' => 'star']]);
+});
+
+test('an invalid regular expression is rejected', function () {
+    $undo = Repeater::fake();
+
+    Livewire::test(ListRules::class)
+        ->callAction('create', data: ruleFormData('regex', '(unclosed'))
+        ->assertHasFormErrors(['conditions.groups.0.conditions.0.value']);
+
+    $undo();
+    expect(Rule::query()->count())->toBe(0);
+});
+
+test('filters offer only actions that remove articles from view', function () {
+    $undo = Repeater::fake();
+
+    Livewire::test(ListFilters::class)
+        ->callAction('create', data: ruleFormData(action: 'star'))
+        ->assertHasFormErrors(['actions.0.type']);
+
+    $undo();
+});
+
+test('testing a rule lists the matching recent articles', function () {
+    $feed = Subscription::factory()->for($this->user)->create()->feed;
+    deliver($this->user, $feed, ['title' => 'KI im Alltag']);
+    deliver($this->user, $feed, ['title' => 'Wetter heute']);
+    $rule = Rule::factory()->for($this->user)->matching('title', 'contains', 'KI')->create();
+
+    Livewire::test(ListRules::class)
+        ->mountAction(TestAction::make('test')->table($rule))
+        ->assertMountedActionModalSee('KI im Alltag')
+        ->assertMountedActionModalDontSee('Wetter heute');
+});
+
+test('settings store duplicate detection and the telegram chat id', function () {
+    Livewire::test(Settings::class)
+        ->fillForm([
+            'duplicates' => ['enabled' => true, 'by_title' => true, 'window_hours' => 24, 'action' => 'mark_read'],
+            'telegram_chat_id' => '123456789',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $user = $this->user->fresh();
+    expect($user->duplicateSettings())->toBe(['enabled' => true, 'by_title' => true, 'window_hours' => 24, 'action' => 'mark_read'])
+        ->and($user->telegram_chat_id)->toBe('123456789');
+});

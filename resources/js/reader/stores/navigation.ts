@@ -25,6 +25,9 @@ export const useNavigationStore = defineStore('navigation', () => {
                 read_later: 0,
             },
     );
+    const pushPublicKey = computed(
+        () => bootstrap.value?.push?.public_key ?? null,
+    );
     const offlineLimits = computed(
         () =>
             bootstrap.value?.offline ?? {
@@ -223,6 +226,7 @@ export const useNavigationStore = defineStore('navigation', () => {
         subscriptions,
         counts,
         offlineLimits,
+        pushPublicKey,
         load,
         applyBootstrap,
         applyCounts,

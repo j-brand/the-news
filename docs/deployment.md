@@ -104,7 +104,18 @@ CACHE_STORE=database
 SESSION_DRIVER=file
 SESSION_LIFETIME=43200
 SESSION_SECURE_COOKIE=true
+
+# Web Push: einmalig `php artisan webpush:vapid` (schreibt die Schlüssel in .env)
+VAPID_SUBJECT="${APP_URL}"
+VAPID_PUBLIC_KEY=…
+VAPID_PRIVATE_KEY=…
+
+# Telegram-Bot für Regel-Benachrichtigungen (über @BotFather anlegen)
+TELEGRAM_BOT_TOKEN=…
 ```
+
+Die VAPID-Schlüssel nach dem ersten Einrichten nicht mehr ändern: Sonst müssen alle Geräte die
+Benachrichtigungen neu aktivieren.
 
 ## nginx
 

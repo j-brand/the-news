@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\BootstrapController;
 use App\Http\Controllers\Api\V1\EntryController;
 use App\Http\Controllers\Api\V1\MutationController;
+use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\SavedSearchController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SyncController;
@@ -25,6 +26,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sync', SyncController::class)->name('sync');
         Route::get('search', SearchController::class)->name('search');
         Route::post('saved-searches', [SavedSearchController::class, 'store'])->name('saved-searches.store');
+        Route::post('push-subscriptions', [PushSubscriptionController::class, 'store'])->name('push-subscriptions.store');
+        Route::delete('push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('push-subscriptions.destroy');
     });
 });
 

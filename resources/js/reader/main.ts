@@ -15,6 +15,9 @@ app.use(createPinia());
 app.use(router);
 app.mount('#reader');
 
-registerServiceWorker(() => void useSyncStore().sync());
+registerServiceWorker({
+    onSyncRequest: () => void useSyncStore().sync(),
+    onNavigate: (path) => void router.push(path),
+});
 
 initializeTheme();

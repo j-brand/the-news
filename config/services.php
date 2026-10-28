@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Bot for rule notifications; the chat id is set per user in the settings.
+    'telegram-bot-api' => [
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+    ],
+
 ];

@@ -49,6 +49,10 @@ export type Bootstrap = {
     saved_searches: SavedSearch[];
     subscriptions: Subscription[];
     counts: Counts;
+    push: {
+        /** VAPID key for PushManager.subscribe(); null when not configured. */
+        public_key: string | null;
+    };
     offline: {
         unread_limit: number;
         saved_limit: number;

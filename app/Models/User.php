@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use NotificationChannels\WebPush\HasPushSubscriptions;
 
 /**
  * @property int $id
@@ -39,7 +40,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 class User extends Authenticatable implements FilamentUser, MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, HasPushSubscriptions, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     /**
      * Get the attributes that should be cast.
@@ -88,6 +89,50 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
     public function userEntries(): HasMany
     {
         return $this->hasMany(UserEntry::class);
+    }
+
+    public function routeNotificationForTelegram(): ?string
+    {
+        return $this->telegram_chat_id;
+    }
+
+    /**
+     * Whether notifications on this channel can reach the user at all.
+     */
+    public function canReceive(string $channel): bool
+    {
+        return match ($channel) {
+            'webpush' => $this->pushSubscriptions()->exists(),
+            'telegram' => filled($this->telegram_chat_id) && filled(config('services.telegram-bot-api.token')),
+            default => false,
+        };
+    }
+
+    /**
+     * Duplicate detection settings: defaults from config/rules.php, overridden by the user.
+     *
+     * @return array{enabled: bool, by_title: bool, window_hours: int, action: string}
+     */
+    public function duplicateSettings(): array
+    {
+        $defaults = (array) config('rules.duplicates');
+        $own = is_array($this->settings['duplicates'] ?? null) ? $this->settings['duplicates'] : [];
+        $merged = [...$defaults, ...$own];
+
+        return [
+            'enabled' => (bool) ($merged['enabled'] ?? true),
+            'by_title' => (bool) ($merged['by_title'] ?? false),
+            'window_hours' => max(1, (int) ($merged['window_hours'] ?? 48)),
+            'action' => ($merged['action'] ?? 'hide') === 'mark_read' ? 'mark_read' : 'hide',
+        ];
+    }
+
+    /**
+     * @return HasMany<Rule, $this>
+     */
+    public function rules(): HasMany
+    {
+        return $this->hasMany(Rule::class);
     }
 
     /**

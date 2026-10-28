@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Services\Content\ContentSanitizer;
 use App\Services\Feeds\Parsing\ParsedFeed;
 use App\Services\Feeds\Parsing\ParsedItem;
+use App\Services\Rules\SubscriberProcessor;
 use App\Services\Search\SavedSearchMatcher;
 use App\Support\Url;
 use Carbon\CarbonImmutable;
@@ -27,6 +28,7 @@ class EntryIngestor
     public function __construct(
         private readonly ContentSanitizer $sanitizer,
         private readonly SavedSearchMatcher $savedSearches,
+        private readonly SubscriberProcessor $subscribers,
     ) {}
 
     public function ingest(Feed $feed, ParsedFeed $parsed): IngestResult
@@ -95,10 +97,13 @@ class EntryIngestor
             ->where('feed_id', $subscription->feed_id)
             ->latest('published_at')
             ->limit($limit)
-            ->get(['id', 'feed_id', 'published_at']);
+            ->get();
 
-        $this->insertUserEntries($entries, collect([$subscription->user_id]));
+        $userIds = collect([$subscription->user_id]);
+        $this->insertUserEntries($entries, $userIds);
         $this->savedSearches->matchEntries(array_values(array_map(fn (Entry $e) => $e->id, $entries->all())));
+        // Old entries: filters and rules apply, but nobody needs a notification.
+        $this->subscribers->process(array_values($entries->sortBy('id')->all()), $userIds, notify: false);
 
         return $entries->count();
     }
@@ -116,6 +121,7 @@ class EntryIngestor
 
         $this->insertUserEntries(collect($entries), $userIds);
         $this->savedSearches->matchEntries(array_map(fn (Entry $e) => $e->id, $entries));
+        $this->subscribers->process($entries, $userIds);
     }
 
     /**

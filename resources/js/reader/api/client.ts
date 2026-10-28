@@ -1,6 +1,7 @@
 import BootstrapController from '@/actions/App/Http/Controllers/Api/V1/BootstrapController';
 import EntryController from '@/actions/App/Http/Controllers/Api/V1/EntryController';
 import MutationController from '@/actions/App/Http/Controllers/Api/V1/MutationController';
+import PushSubscriptionController from '@/actions/App/Http/Controllers/Api/V1/PushSubscriptionController';
 import SavedSearchController from '@/actions/App/Http/Controllers/Api/V1/SavedSearchController';
 import SearchController from '@/actions/App/Http/Controllers/Api/V1/SearchController';
 import SyncController from '@/actions/App/Http/Controllers/Api/V1/SyncController';
@@ -40,7 +41,7 @@ export function xsrfToken(): string {
  */
 async function request<T>(
     url: string,
-    init: { method?: 'GET' | 'POST'; body?: string } = {},
+    init: { method?: 'GET' | 'POST' | 'DELETE'; body?: string } = {},
 ): Promise<T> {
     const response = await fetch(url, {
         credentials: 'same-origin',
@@ -61,7 +62,10 @@ async function request<T>(
         throw new ApiError(response.status);
     }
 
-    return (await response.json()) as T;
+    // 201/204 without a body (e.g. push subscriptions).
+    const text = await response.text();
+
+    return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export function fetchBootstrap(): Promise<Bootstrap> {
@@ -153,5 +157,26 @@ export async function signOut(): Promise<void> {
         method: 'POST',
         credentials: 'same-origin',
         headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+    });
+}
+
+export function registerPushSubscription(
+    subscription: PushSubscriptionJSON,
+    deviceLabel: string,
+): Promise<void> {
+    return request(PushSubscriptionController.store.url(), {
+        method: 'POST',
+        body: JSON.stringify({
+            ...subscription,
+            content_encoding: 'aes128gcm',
+            device_label: deviceLabel,
+        }),
+    });
+}
+
+export function unregisterPushSubscription(endpoint: string): Promise<void> {
+    return request(PushSubscriptionController.destroy.url(), {
+        method: 'DELETE',
+        body: JSON.stringify({ endpoint }),
     });
 }

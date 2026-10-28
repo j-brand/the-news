@@ -44,6 +44,18 @@ return [
         'content_batch_size' => 100,
     ],
 
+    // Web Push sends to endpoint URLs supplied by browsers (not through
+    // SafeHttpClient), so only the known push services are accepted.
+    'push' => [
+        'allowed_hosts' => [
+            'fcm.googleapis.com',
+            'updates.push.services.mozilla.com',
+            'web.push.apple.com',
+            '*.push.apple.com',
+            '*.notify.windows.com',
+        ],
+    ],
+
     'images' => [
         // Upper bound for a single image fetched through the image proxy.
         'max_bytes' => 5 * 1024 * 1024,

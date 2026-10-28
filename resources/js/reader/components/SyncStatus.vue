@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { formatRelative } from '../lib/time';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
+import PushToggle from './PushToggle.vue';
 
 const sync = useSyncStore();
 const ui = useUiStore();
@@ -77,5 +78,6 @@ const status = computed(() => {
             />
             {{ $t('Load images for offline reading only on Wi-Fi') }}
         </label>
+        <PushToggle />
     </div>
 </template>

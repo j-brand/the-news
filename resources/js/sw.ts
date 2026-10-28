@@ -17,6 +17,8 @@ import { flushOutbox } from './reader/sync/outbox';
  * - Proxied images are cache-first (filled by the offline prefetch).
  * - /api, /admin, login and settings are never cached (no route here).
  * - Background sync flushes the outbox when the app is closed.
+ * - Push messages (rules with a notification action) are shown; a click
+ *   opens the article in an existing window or a new one.
  */
 declare const self: ServiceWorkerGlobalScope;
 
@@ -165,3 +167,52 @@ async function sendFromWorker(mutations: Mutation[]): Promise<MutationResult> {
 
     return (await response.json()) as MutationResult;
 }
+
+type PushPayload = {
+    title?: string;
+    body?: string;
+    icon?: string;
+    badge?: string;
+    tag?: string;
+    data?: { url?: string };
+};
+
+self.addEventListener('push', (event: PushEvent) => {
+    const payload = (event.data?.json() ?? {}) as PushPayload;
+
+    event.waitUntil(
+        self.registration.showNotification(payload.title ?? 'the-news', {
+            body: payload.body,
+            icon: payload.icon,
+            badge: payload.badge,
+            tag: payload.tag,
+            data: payload.data,
+        }),
+    );
+});
+
+self.addEventListener('notificationclick', (event: NotificationEvent) => {
+    event.notification.close();
+    const path =
+        (event.notification.data as PushPayload['data'])?.url ?? '/r/unread';
+
+    event.waitUntil(
+        (async () => {
+            const windows = await self.clients.matchAll({
+                type: 'window',
+                includeUncontrolled: true,
+            });
+            const open = windows[0];
+
+            if (open) {
+                // The app routes in place instead of reloading.
+                open.postMessage({ type: 'navigate', path });
+                await open.focus();
+
+                return;
+            }
+
+            await self.clients.openWindow(path);
+        })(),
+    );
+});

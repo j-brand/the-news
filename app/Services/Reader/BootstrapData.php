@@ -41,6 +41,10 @@ class BootstrapData
                 'saved_limit' => (int) config('thenews.offline.saved_limit'),
                 'read_days' => (int) config('thenews.offline.read_days'),
             ],
+            // Web Push: key for PushManager.subscribe(); null when not configured.
+            'push' => [
+                'public_key' => config('webpush.vapid.public_key') ?: null,
+            ],
             'server_time' => now()->toIso8601ZuluString('millisecond'),
         ];
     }

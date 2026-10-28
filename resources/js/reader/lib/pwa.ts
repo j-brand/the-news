@@ -5,7 +5,10 @@
 
 type SyncManager = { register(tag: string): Promise<void> };
 
-export function registerServiceWorker(onSyncRequest: () => void): void {
+export function registerServiceWorker(handlers: {
+    onSyncRequest: () => void;
+    onNavigate: (path: string) => void;
+}): void {
     if (!('serviceWorker' in navigator) || !import.meta.env.PROD) {
         return;
     }
@@ -14,10 +17,17 @@ export function registerServiceWorker(onSyncRequest: () => void): void {
         .register('/sw.js', { scope: '/' })
         .catch((error: unknown) => console.warn('Service worker', error));
 
-    // Background sync fired while the app is open: let the app do it.
     navigator.serviceWorker.addEventListener('message', (event) => {
-        if ((event.data as { type?: string } | null)?.type === 'sync') {
-            onSyncRequest();
+        const message = event.data as { type?: string; path?: string } | null;
+
+        // Background sync fired while the app is open: let the app do it.
+        if (message?.type === 'sync') {
+            handlers.onSyncRequest();
+        }
+
+        // A notification was clicked.
+        if (message?.type === 'navigate' && message.path?.startsWith('/')) {
+            handlers.onNavigate(message.path);
         }
     });
 }
