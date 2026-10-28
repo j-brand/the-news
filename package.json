@@ -8,7 +8,8 @@
         "dev": "vp dev",
         "check": "vp check",
         "check:fix": "vp check --fix",
-        "types:check": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.sw.json"
+        "types:check": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.sw.json",
+        "test": "vp test run"
     },
     "dependencies": {
         "@inertiajs/vite": "^3.0.0",
@@ -42,6 +43,7 @@
         "@types/node": "^22.13.5",
         "@vitejs/plugin-vue": "^6.0.0",
         "concurrently": "^10.0.3",
+        "fake-indexeddb": "^6.2.6",
         "typescript": "^5.2.2",
         "vite": "^8.0.0",
         "vite-plugin-pwa": "^2.0.0",

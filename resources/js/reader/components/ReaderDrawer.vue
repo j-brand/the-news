@@ -16,11 +16,13 @@ import {
     UserCog,
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
+import { toast } from 'vue-sonner';
 import { computed } from 'vue';
 import { useAppearance } from '@/composables/useAppearance';
 import { home } from '@/routes';
 import { edit as profileEdit } from '@/routes/profile';
 import { signOut } from '../api/client';
+import { disablePush } from '../lib/push';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
@@ -47,9 +49,37 @@ const unfiled = computed(
     () => navigation.subscriptionsByFolder.get(null) ?? [],
 );
 
+/**
+ * Sends pending changes first; offline they would be lost, so ask. The
+ * server's logout response clears site data; the explicit cleanup covers
+ * browsers that ignore Clear-Site-Data.
+ */
 async function logOut(): Promise<void> {
+    if (sync.online) {
+        await sync.flushNow();
+    }
+
+    if (
+        sync.pending > 0 &&
+        !window.confirm(trans('Unsent changes will be lost. Log out anyway?'))
+    ) {
+        return;
+    }
+
+    await disablePush().catch(() => {});
+
+    try {
+        await signOut();
+    } catch {
+        toast.error(trans('Logging out failed. Are you online?'));
+
+        return;
+    }
+
     await sync.clearLocalData();
-    await signOut();
+    await Promise.all(
+        ['images', 'reader-shell'].map((name) => caches.delete(name)),
+    ).catch(() => {});
     window.location.assign(home.url());
 }
 </script>

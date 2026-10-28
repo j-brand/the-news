@@ -153,7 +153,9 @@ export function useReaderShortcuts(): void {
             event.metaKey ||
             event.altKey ||
             isTyping(event.target) ||
-            ui.shortcutsOpen
+            ui.shortcutsOpen ||
+            // Drawer sheet, dialogs and dropdown menus handle their own keys.
+            document.querySelector('[role="dialog"], [role="menu"]') !== null
         ) {
             return;
         }

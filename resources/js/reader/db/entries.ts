@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import type { Entry, EntryDetail, EntryState, ListScope } from '../api/types';
+import { pendingEntryIds } from '../sync/outbox';
 import { db } from './schema';
 import type { StoredEntry } from './schema';
 
@@ -97,11 +98,11 @@ export async function listLocal(
  * Applies pulled states. Entries the server no longer wants on the device are
  * removed; flags of entries with queued local changes are left alone.
  */
-export async function applyStates(
-    states: EntryState[],
-    pending: Set<number>,
-): Promise<void> {
-    await db.transaction('rw', db.entries, async () => {
+export async function applyStates(states: EntryState[]): Promise<void> {
+    // Pending ids are read in the same transaction, so a change queued while
+    // the pull was in flight is not overwritten.
+    await db.transaction('rw', db.entries, db.outbox, async () => {
+        const pending = await pendingEntryIds();
         const existing = await db.entries.bulkGet(states.map((s) => s.id));
         const puts: StoredEntry[] = [];
         const deletes: number[] = [];
@@ -126,6 +127,15 @@ export async function applyStates(
                       read_changed_at: state.read_changed_at,
                       tag_ids: state.tag_ids ?? [],
                   };
+
+            // Last-write-wins for "read" on the device too: covers "mark all as
+            // read", which is not tracked per entry in the outbox.
+            if (local && localReadIsNewer(local, state)) {
+                Object.assign(flags, {
+                    is_read: local.is_read,
+                    read_changed_at: local.read_changed_at,
+                });
+            }
             const savedSearchIds = state.saved_search_ids ?? [];
 
             if (local) {
@@ -171,6 +181,14 @@ export async function applyStates(
         await db.entries.bulkPut(puts);
         await db.entries.bulkDelete(deletes);
     });
+}
+
+function localReadIsNewer(local: StoredEntry, state: EntryState): boolean {
+    return (
+        local.read_changed_at !== null &&
+        (state.read_changed_at === null ||
+            local.read_changed_at > state.read_changed_at)
+    );
 }
 
 export async function idsWithoutContent(): Promise<number[]> {
@@ -222,7 +240,11 @@ export async function prune(
         .orderBy('[published_at+id]')
         .reverse()
         .each((e) => {
-            if ((e.is_starred || e.is_read_later) && saved < limits.saved) {
+            // Same set as the server's offline condition: tagged entries are kept too.
+            const isSaved =
+                e.is_starred || e.is_read_later || (e.tag_ids?.length ?? 0) > 0;
+
+            if (isSaved && saved < limits.saved) {
                 saved++;
                 keep.add(e.id);
             }

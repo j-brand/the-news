@@ -53,6 +53,11 @@ export default defineConfig({
             },
         }),
     ]),
+    test: {
+        include: ['resources/js/**/*.test.ts'],
+        environment: 'node',
+        setupFiles: ['resources/js/reader/test/setup.ts'],
+    },
     server: {
         watch: {
             ignored: [

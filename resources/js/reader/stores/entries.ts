@@ -1,9 +1,11 @@
+import { trans } from 'laravel-vue-i18n';
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { ref, toRaw } from 'vue';
 import { fetchEntries, fetchSearch } from '../api/client';
 import type { Entry, EntryField, ListScope, Mutation } from '../api/types';
 import { listLocal, matchesScope } from '../db/entries';
 import { db, getMeta } from '../db/schema';
+import { toast } from 'vue-sonner';
 import { uuid } from '../lib/uuid';
 import { enqueue } from '../sync/outbox';
 import { useNavigationStore } from './navigation';
@@ -28,6 +30,19 @@ function savedSearchIdsOf(entry: Entry): number[] {
     return 'saved_search_ids' in entry
         ? (entry.saved_search_ids as number[])
         : [];
+}
+
+/**
+ * Lists the offline store holds completely, newest first up to its limits;
+ * anything else (all, read included, tags) has gaps locally.
+ */
+export function completeLocally(scope: ListScope): boolean {
+    return (
+        (scope.view === 'unread' ||
+            scope.view === 'starred' ||
+            scope.view === 'later') &&
+        scope.tag_id === undefined
+    );
 }
 
 function sameScope(a: ListScope | null, b: ListScope): boolean {
@@ -81,6 +96,12 @@ export const useEntriesStore = defineStore('entries', () => {
 
         reset();
         scope.value = next;
+
+        // Lists the offline store does not hold completely come from the server while online.
+        if (!completeLocally(next) && sync.online) {
+            source.value = 'remote';
+        }
+
         await loadMore();
     }
 
@@ -177,7 +198,30 @@ export const useEntriesStore = defineStore('entries', () => {
         remoteCursor.value = page.next_cursor;
         finished.value = page.next_cursor === null;
 
-        return page.data;
+        return withLocalFlags(page.data);
+    }
+
+    /**
+     * Server rows with the device's flags where it has the entry: those may
+     * carry changes the server has not received yet.
+     */
+    async function withLocalFlags(rows: Entry[]): Promise<Entry[]> {
+        const local = await db.entries.bulkGet(rows.map((e) => e.id));
+
+        return rows.map((row, i) => {
+            const stored = local[i];
+
+            return stored
+                ? {
+                      ...row,
+                      is_read: stored.is_read,
+                      is_starred: stored.is_starred,
+                      is_read_later: stored.is_read_later,
+                      read_changed_at: stored.read_changed_at,
+                      tag_ids: stored.tag_ids ?? row.tag_ids,
+                  }
+                : row;
+        });
     }
 
     async function loadSearchPage(query: string): Promise<Entry[]> {
@@ -236,13 +280,31 @@ export const useEntriesStore = defineStore('entries', () => {
         return entries.value.find((e) => e.id === id);
     }
 
-    async function queue(body: MutationBody): Promise<void> {
-        await enqueue({
+    function mutation(body: MutationBody): Mutation {
+        return {
             id: uuid(),
             client_ts: new Date().toISOString(),
             ...body,
-        } as Mutation);
-        sync.flushSoon();
+        } as Mutation;
+    }
+
+    /**
+     * Stores a local change together with its outbox entry (one transaction:
+     * either both or neither). Returns false, after telling the user, when
+     * nothing could be stored; the caller then undoes its in-memory change.
+     */
+    async function commit(write: () => Promise<unknown>): Promise<boolean> {
+        try {
+            await db.transaction('rw', db.entries, db.outbox, db.meta, write);
+            sync.flushSoon();
+
+            return true;
+        } catch (error) {
+            console.warn('Could not store a change', error);
+            toast.error(trans('The change could not be saved.'));
+
+            return false;
+        }
     }
 
     function adjustCounters(entry: Entry, field: EntryField, value: boolean) {
@@ -271,6 +333,7 @@ export const useEntriesStore = defineStore('entries', () => {
             return;
         }
 
+        const previousChangedAt = entry.read_changed_at;
         entry[key] = value;
         const changes: Partial<Entry> = { [key]: value };
 
@@ -280,8 +343,24 @@ export const useEntriesStore = defineStore('entries', () => {
         }
 
         adjustCounters(entry, field, value);
-        await db.entries.update(entry.id, changes);
-        await queue({ type: 'entry.set', entry_id: entry.id, field, value });
+
+        const stored = await commit(async () => {
+            await db.entries.update(entry.id, changes);
+            await enqueue(
+                mutation({
+                    type: 'entry.set',
+                    entry_id: entry.id,
+                    field,
+                    value,
+                }),
+            );
+        });
+
+        if (!stored) {
+            entry[key] = !value;
+            entry.read_changed_at = previousChangedAt;
+            adjustCounters(entry, field, !value);
+        }
     }
 
     async function addTag(entry: Entry, name: string): Promise<void> {
@@ -292,10 +371,22 @@ export const useEntriesStore = defineStore('entries', () => {
             return;
         }
 
-        entry.tag_ids = [...entry.tag_ids, tagId];
-        navigation.adjustTagCount(tagId, 1);
-        await db.entries.update(entry.id, { tag_ids: [...entry.tag_ids] });
-        await queue({ type: 'entry.tag', entry_id: entry.id, tag: trimmed });
+        const tagIds = [...entry.tag_ids, tagId];
+        const stored = await commit(async () => {
+            await db.entries.update(entry.id, { tag_ids: tagIds });
+            await enqueue(
+                mutation({
+                    type: 'entry.tag',
+                    entry_id: entry.id,
+                    tag: trimmed,
+                }),
+            );
+        });
+
+        if (stored) {
+            entry.tag_ids = tagIds;
+            navigation.adjustTagCount(tagId, 1);
+        }
     }
 
     async function removeTag(entry: Entry, tagId: number): Promise<void> {
@@ -303,30 +394,50 @@ export const useEntriesStore = defineStore('entries', () => {
             return;
         }
 
-        entry.tag_ids = entry.tag_ids.filter((id) => id !== tagId);
-        navigation.adjustTagCount(tagId, -1);
-        await db.entries.update(entry.id, { tag_ids: [...entry.tag_ids] });
+        const tagIds = entry.tag_ids.filter((id) => id !== tagId);
+        const name = navigation.tagName(tagId) ?? '';
 
-        if (tagId > 0) {
-            await queue({
-                type: 'entry.untag',
-                entry_id: entry.id,
-                tag_id: tagId,
-            });
+        const stored = await commit(async () => {
+            await db.entries.update(entry.id, { tag_ids: tagIds });
 
-            return;
+            if (tagId > 0) {
+                await enqueue(
+                    mutation({
+                        type: 'entry.untag',
+                        entry_id: entry.id,
+                        tag_id: tagId,
+                    }),
+                );
+
+                return;
+            }
+
+            // Created on this device: drop the queued entry.tag if it was not sent
+            // yet, otherwise remove it by name (the device never learned its id).
+            const dropped = await db.outbox
+                .filter(
+                    ({ mutation: queued }) =>
+                        queued.type === 'entry.tag' &&
+                        queued.entry_id === entry.id &&
+                        queued.tag === name,
+                )
+                .delete();
+
+            if (dropped === 0) {
+                await enqueue(
+                    mutation({
+                        type: 'entry.untag',
+                        entry_id: entry.id,
+                        tag: name,
+                    }),
+                );
+            }
+        });
+
+        if (stored) {
+            entry.tag_ids = tagIds;
+            navigation.adjustTagCount(tagId, -1);
         }
-
-        // Created offline: the server does not know it yet, so drop the queued entry.tag instead.
-        const name = navigation.tagName(tagId);
-        await db.outbox
-            .filter(
-                ({ mutation }) =>
-                    mutation.type === 'entry.tag' &&
-                    mutation.entry_id === entry.id &&
-                    mutation.tag === name,
-            )
-            .delete();
     }
 
     function toggle(entry: Entry, field: EntryField): Promise<void> {
@@ -334,7 +445,7 @@ export const useEntriesStore = defineStore('entries', () => {
     }
 
     async function markAllRead(olderThanDays?: number): Promise<void> {
-        const current = scope.value;
+        const current = scope.value === null ? null : { ...toRaw(scope.value) };
 
         if (current === null) {
             return;
@@ -350,24 +461,50 @@ export const useEntriesStore = defineStore('entries', () => {
             !e.is_read &&
             matchesScope(e, current, context) &&
             (cutoff === null || e.published_at < cutoff);
-
         const readPerFeed = new Map<number, number>();
-        await db.entries.toCollection().modify((e) => {
-            if (applies(e)) {
-                e.is_read = true;
-                e.read_changed_at = now;
-                readPerFeed.set(
-                    e.feed_id,
-                    (readPerFeed.get(e.feed_id) ?? 0) + 1,
-                );
-            }
+        const highWaterMark = (await getMeta('highWaterMark')) ?? 0;
+
+        const stored = await commit(async () => {
+            await db.entries.toCollection().modify((e) => {
+                if (applies(e)) {
+                    e.is_read = true;
+                    e.read_changed_at = now;
+                    readPerFeed.set(
+                        e.feed_id,
+                        (readPerFeed.get(e.feed_id) ?? 0) + 1,
+                    );
+                }
+            });
+            await enqueue(
+                mutation({
+                    type: 'entries.mark_read',
+                    scope: current,
+                    // Entries delivered after the last sync are not on the device; leave them unread.
+                    max_id: highWaterMark,
+                    ...(olderThanDays !== undefined
+                        ? { older_than_days: olderThanDays }
+                        : {}),
+                }),
+            );
         });
+
+        if (!stored) {
+            return;
+        }
+
         entries.value.filter(applies).forEach((e) => {
             e.is_read = true;
             e.read_changed_at = now;
         });
 
-        if (cutoff === null && current.saved_search_id === undefined) {
+        // Everything unread of these feeds is gone only for the plain unread lists.
+        const clearsFeeds =
+            cutoff === null &&
+            (current.view === 'all' || current.view === 'unread') &&
+            current.saved_search_id === undefined &&
+            current.tag_id === undefined;
+
+        if (clearsFeeds) {
             navigation.clearUnread(navigation.feedsOfScope(current));
         } else {
             readPerFeed.forEach((count, feedId) =>
@@ -381,16 +518,6 @@ export const useEntriesStore = defineStore('entries', () => {
                 -navigation.unreadForSavedSearch(current.saved_search_id),
             );
         }
-
-        await queue({
-            type: 'entries.mark_read',
-            scope: current,
-            // Entries delivered after the last sync are not on the device; leave them unread.
-            max_id: (await getMeta('highWaterMark')) ?? 0,
-            ...(olderThanDays !== undefined
-                ? { older_than_days: olderThanDays }
-                : {}),
-        });
     }
 
     return {

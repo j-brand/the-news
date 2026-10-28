@@ -84,6 +84,12 @@ export const useSyncStore = defineStore('sync', () => {
         void sync();
     }
 
+    /** Sends the outbox right away (e.g. before logging out). */
+    async function flushNow(): Promise<void> {
+        clearTimeout(flushTimer);
+        await exclusive(flush);
+    }
+
     function sync(): Promise<void> {
         currentSync ??= exclusive(run).finally(() => (currentSync = null));
 
@@ -165,7 +171,7 @@ export const useSyncStore = defineStore('sync', () => {
 
         for (;;) {
             const response = await fetchSync(cursor, page);
-            await applyStates(response.states, await pendingEntryIds());
+            await applyStates(response.states);
             response.states.forEach((state) => seen.add(state.id));
 
             if (response.next_page !== null) {
@@ -294,8 +300,17 @@ export const useSyncStore = defineStore('sync', () => {
                     urls.push(entry.thumbnail_url);
                 }
 
-                await Promise.allSettled(urls.map((url) => fetch(url)));
-                await db.entries.update(entry.id, { images_cached: true });
+                const results = await Promise.allSettled(
+                    urls.map((url) => fetch(url)),
+                );
+                const anyLoaded = results.some(
+                    (r) => r.status === 'fulfilled' && r.value.ok,
+                );
+
+                // Nothing loaded (offline, server down): try again next time.
+                if (anyLoaded || urls.length === 0) {
+                    await db.entries.update(entry.id, { images_cached: true });
+                }
             }
         } finally {
             prefetching = false;
@@ -355,6 +370,7 @@ export const useSyncStore = defineStore('sync', () => {
         init,
         sync,
         flushSoon,
+        flushNow,
         onSynced,
         clearLocalData,
     };

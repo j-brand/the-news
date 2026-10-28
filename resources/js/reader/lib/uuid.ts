@@ -3,7 +3,7 @@
  * contexts; testing on a phone over plain http on the LAN is not one.
  */
 export function uuid(): string {
-    if (typeof crypto.randomUUID === 'function' && window.isSecureContext) {
+    if (typeof crypto.randomUUID === 'function' && globalThis.isSecureContext) {
         return crypto.randomUUID();
     }
 

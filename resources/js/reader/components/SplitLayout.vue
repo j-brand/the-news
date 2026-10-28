@@ -25,7 +25,7 @@ const entryOpen = computed(() => route.params.entryId !== undefined);
 
         <section
             v-if="entryOpen"
-            class="fixed inset-0 z-20 flex min-w-0 flex-col bg-background lg:static lg:z-auto lg:flex-1"
+            class="safe-area fixed inset-0 z-20 flex min-w-0 flex-col bg-background lg:static lg:z-auto lg:flex-1"
         >
             <RouterView />
         </section>

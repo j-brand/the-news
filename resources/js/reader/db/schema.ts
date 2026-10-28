@@ -16,6 +16,8 @@ export type StoredEntry = EntryDetail & {
 export type OutboxItem = {
     seq?: number;
     mutation: Mutation;
+    /** Account the change was made in; the server refuses it for another one (409). */
+    userId?: number;
 };
 
 /** Values in the `meta` store, by key. */

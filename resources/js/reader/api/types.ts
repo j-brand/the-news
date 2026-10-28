@@ -113,7 +113,7 @@ export type ListScope = {
 export type Mutation = { id: string; client_ts: string } & (
     | { type: 'entry.set'; entry_id: number; field: EntryField; value: boolean }
     | { type: 'entry.tag'; entry_id: number; tag: string }
-    | { type: 'entry.untag'; entry_id: number; tag_id: number }
+    | { type: 'entry.untag'; entry_id: number; tag_id?: number; tag?: string }
     | {
           type: 'entries.mark_read';
           scope: ListScope;

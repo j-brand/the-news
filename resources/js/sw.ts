@@ -42,26 +42,41 @@ function isReaderPath(pathname: string): boolean {
     return pathname === '/' || pathname.startsWith('/r/');
 }
 
-/** Only a real reader page is kept; a redirect to the login page is not. */
-async function storeShell(response: Response): Promise<void> {
-    if (
+/** Only a real reader page counts; a redirect to the login page does not. */
+function isShell(response: Response): boolean {
+    return (
         response.ok &&
         !response.redirected &&
-        response.headers.get('Content-Type')?.includes('text/html')
-    ) {
+        !!response.headers.get('Content-Type')?.includes('text/html')
+    );
+}
+
+async function storeShell(response: Response): Promise<void> {
+    if (isShell(response)) {
         const cache = await caches.open(SHELL_CACHE);
         await cache.put(SHELL_URL, response.clone());
     }
 }
 
+/**
+ * The shell of the previous build references hashed assets that are no
+ * longer precached; keeping it would start the app offline into a blank
+ * page, so it is replaced or dropped.
+ */
 async function refreshShell(): Promise<void> {
     try {
-        await storeShell(
-            await fetch(SHELL_URL, { credentials: 'same-origin' }),
-        );
+        const response = await fetch(SHELL_URL, { credentials: 'same-origin' });
+
+        if (isShell(response)) {
+            await storeShell(response);
+
+            return;
+        }
     } catch {
-        // Offline while activating; the next navigation stores it.
+        // Offline while activating.
     }
+
+    await caches.delete(SHELL_CACHE);
 }
 
 registerRoute(
@@ -80,7 +95,8 @@ registerRoute(
         try {
             const response = await Promise.race([network, timeout]);
 
-            if (response) {
+            // A server error page is worse than the cached shell.
+            if (response && response.status < 500) {
                 return response;
             }
         } catch {
@@ -134,10 +150,15 @@ self.addEventListener('sync', (event: Event) => {
 
 async function flushFromWorker(): Promise<void> {
     const windows = await self.clients.matchAll({ type: 'window' });
+    const visible = windows.filter(
+        (client) => client.visibilityState === 'visible',
+    );
 
-    // An open app syncs itself (and updates its counters).
-    if (windows.length > 0) {
-        windows.forEach((client) => client.postMessage({ type: 'sync' }));
+    // A visible app syncs itself (and updates its counters). A frozen
+    // background tab would not, so the worker flushes; the server ignores
+    // mutations it already applied.
+    if (visible.length > 0) {
+        visible.forEach((client) => client.postMessage({ type: 'sync' }));
 
         return;
     }
@@ -145,7 +166,10 @@ async function flushFromWorker(): Promise<void> {
     await flushOutbox(sendFromWorker);
 }
 
-async function sendFromWorker(mutations: Mutation[]): Promise<MutationResult> {
+async function sendFromWorker(
+    mutations: Mutation[],
+    userId: number | undefined,
+): Promise<MutationResult> {
     const response = await fetch(MUTATIONS_URL, {
         method: 'POST',
         credentials: 'same-origin',
@@ -157,6 +181,7 @@ async function sendFromWorker(mutations: Mutation[]): Promise<MutationResult> {
         },
         body: JSON.stringify({
             client_now: new Date().toISOString(),
+            user_id: userId,
             mutations,
         }),
     });
@@ -202,12 +227,23 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
                 type: 'window',
                 includeUncontrolled: true,
             });
-            const open = windows[0];
+            const reader = windows.find((client) =>
+                isReaderPath(new URL(client.url).pathname),
+            );
 
-            if (open) {
-                // The app routes in place instead of reloading.
-                open.postMessage({ type: 'navigate', path });
-                await open.focus();
+            if (reader) {
+                // The reader routes in place instead of reloading.
+                reader.postMessage({ type: 'navigate', path });
+                await reader.focus();
+
+                return;
+            }
+
+            // Admin or settings tab: take it over, else open a new window.
+            const other = windows[0];
+
+            if (other) {
+                await (await other.navigate(path))?.focus();
 
                 return;
             }

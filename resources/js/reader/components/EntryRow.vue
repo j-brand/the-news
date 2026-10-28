@@ -37,6 +37,10 @@ let swiped = false;
 // Swipe left toggles read, swipe right toggles starred.
 const { isSwiping, lengthX, lengthY } = useSwipe(row, {
     threshold: 10,
+    // A swipe produces no click on touch screens, so forget it on the next touch.
+    onSwipeStart() {
+        swiped = false;
+    },
     onSwipe() {
         if (Math.abs(lengthX.value) > Math.abs(lengthY.value)) {
             offset.value = Math.max(-120, Math.min(120, -lengthX.value));

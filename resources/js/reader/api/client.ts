@@ -141,23 +141,34 @@ export function fetchSync(
     );
 }
 
-export function sendMutations(mutations: Mutation[]): Promise<MutationResult> {
+export function sendMutations(
+    mutations: Mutation[],
+    userId?: number,
+): Promise<MutationResult> {
     return request(MutationController.url(), {
         method: 'POST',
         body: JSON.stringify({
             client_now: new Date().toISOString(),
+            user_id: userId,
             mutations,
         }),
     });
 }
 
-/** Ends the session; the caller reloads the page afterwards. */
+/**
+ * Ends the session (the response clears site data); the caller reloads the
+ * page afterwards. Throws when the server could not be reached.
+ */
 export async function signOut(): Promise<void> {
-    await fetch(logout.url(), {
+    const response = await fetch(logout.url(), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
     });
+
+    if (!response.ok && response.status !== 401 && response.status !== 419) {
+        throw new ApiError(response.status);
+    }
 }
 
 export function registerPushSubscription(

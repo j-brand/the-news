@@ -123,8 +123,9 @@ watch(
 
             detail.value = fetched;
 
-            if (!listed && !fetched.is_read) {
-                void entries.setFlag(fetched, 'read', true);
+            // Through the reactive ref, so the header shows the new state.
+            if (!listed && detail.value && !detail.value.is_read) {
+                void entries.setFlag(detail.value, 'read', true);
             }
         } catch {
             if (id === entryId.value) {
@@ -185,11 +186,32 @@ function share(): void {
     }
 }
 
+/** Code blocks and wide tables scroll sideways; swiping there must not change the article. */
+function startsInScrollableArea(target: EventTarget | null): boolean {
+    for (
+        let node = target instanceof Element ? target : null;
+        node && node !== scroller.value;
+        node = node.parentElement
+    ) {
+        if (node.scrollWidth > node.clientWidth + 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+let ignoreSwipe = false;
+
 // Swipe left/right on the article for the next/previous one.
 const { lengthX, lengthY } = useSwipe(scroller, {
     threshold: 30,
+    onSwipeStart(event) {
+        ignoreSwipe = startsInScrollableArea(event.target);
+    },
     onSwipeEnd(_event, direction) {
         const horizontal =
+            !ignoreSwipe &&
             Math.abs(lengthX.value) > 100 &&
             Math.abs(lengthX.value) > 2 * Math.abs(lengthY.value);
 

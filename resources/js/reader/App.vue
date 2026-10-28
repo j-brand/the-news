@@ -30,7 +30,7 @@ onMounted(async () => {
 
 <template>
     <div
-        class="flex h-dvh flex-col overflow-hidden bg-background text-foreground"
+        class="safe-area flex h-dvh flex-col overflow-hidden bg-background text-foreground"
     >
         <div
             v-if="sync.sessionExpired"
@@ -51,7 +51,10 @@ onMounted(async () => {
             </aside>
 
             <Sheet v-model:open="ui.drawerOpen">
-                <SheetContent side="left" class="w-[85vw] max-w-80 gap-0 p-0">
+                <SheetContent
+                    side="left"
+                    class="safe-area w-[85vw] max-w-80 gap-0 p-0"
+                >
                     <SheetTitle class="sr-only">{{
                         $t('Navigation menu')
                     }}</SheetTitle>

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, toRaw } from 'vue';
+import { computed, ref } from 'vue';
 import { fetchBootstrap } from '../api/client';
 import type { Bootstrap, ListScope, Subscription } from '../api/types';
 import type { FeedContext } from '../db/entries';
@@ -64,9 +64,13 @@ export const useNavigationStore = defineStore('navigation', () => {
         }
     }
 
+    /** A plain copy: nested reactive proxies (e.g. new tags) cannot be stored. */
     function persist(): Promise<void> {
         return bootstrap.value
-            ? setMeta('bootstrap', structuredClone(toRaw(bootstrap.value)))
+            ? setMeta(
+                  'bootstrap',
+                  JSON.parse(JSON.stringify(bootstrap.value)) as Bootstrap,
+              )
             : Promise.resolve();
     }
 
