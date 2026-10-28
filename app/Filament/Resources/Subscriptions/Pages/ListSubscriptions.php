@@ -5,12 +5,14 @@ namespace App\Filament\Resources\Subscriptions\Pages;
 use App\Actions\Feeds\ExportOpml;
 use App\Actions\Feeds\ImportOpml;
 use App\Actions\Feeds\SubscribeToFeed;
+use App\Enums\FeedType;
 use App\Filament\Resources\Subscriptions\Schemas\SubscriptionForm;
 use App\Filament\Resources\Subscriptions\SubscriptionResource;
 use App\Models\Folder;
 use App\Models\User;
 use App\Services\Feeds\Discovery\DiscoveredFeed;
-use App\Services\Feeds\Discovery\FeedDiscoverer;
+use App\Services\Feeds\Resolvers\SourceResolverChain;
+use App\Services\Feeds\ScraperPreview;
 use App\Services\Http\HttpFetchException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -18,8 +20,10 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ViewField;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard\Step;
@@ -37,6 +41,7 @@ class ListSubscriptions extends ListRecords
     {
         return [
             $this->addFeedAction(),
+            $this->addScraperFeedAction(),
             ActionGroup::make([
                 $this->importOpmlAction(),
                 $this->exportOpmlAction(),
@@ -59,14 +64,15 @@ class ListSubscriptions extends ListRecords
                     ->schema([
                         TextInput::make('input')
                             ->label(__('Website or feed address'))
+                            ->helperText(__('Also YouTube channels, Mastodon accounts (@name@instance) and Bluesky profiles.'))
                             ->placeholder('https://…')
                             ->required()
                             ->maxLength(2000),
                         Hidden::make('candidates'),
                     ])
-                    ->afterValidation(function (Get $get, Set $set, FeedDiscoverer $discoverer): void {
+                    ->afterValidation(function (Get $get, Set $set, SourceResolverChain $resolvers): void {
                         try {
-                            $found = $discoverer->discover((string) $get('input'));
+                            $found = $resolvers->resolve((string) $get('input'));
                         } catch (HttpFetchException $e) {
                             Notification::make()->danger()
                                 ->title(__('The address could not be loaded.'))
@@ -86,17 +92,19 @@ class ListSubscriptions extends ListRecords
                         }
 
                         $set('candidates', collect($found)
-                            ->mapWithKeys(fn (DiscoveredFeed $feed) => [$feed->url => $feed->title ?? $feed->url])
+                            ->mapWithKeys(fn (DiscoveredFeed $feed) => [$feed->key() => $feed->toArray()])
                             ->all());
-                        $set('feed_url', $found[0]->url);
+                        $set('feed_key', $found[0]->key());
                     }),
                 Step::make(__('Feed'))
                     ->schema([
-                        Radio::make('feed_url')
+                        Radio::make('feed_key')
                             ->label(__('Feed'))
-                            ->options(fn (Get $get): array => (array) $get('candidates'))
+                            ->options(fn (Get $get): array => collect((array) $get('candidates'))
+                                ->map(fn (array $candidate) => $candidate['title'] ?? $candidate['url'])
+                                ->all())
                             ->descriptions(fn (Get $get): array => collect((array) $get('candidates'))
-                                ->mapWithKeys(fn ($title, $url) => [$url => $url])
+                                ->map(fn (array $candidate) => $candidate['url'])
                                 ->all())
                             ->required(),
                         SubscriptionForm::folderSelect(),
@@ -112,7 +120,15 @@ class ListSubscriptions extends ListRecords
                     ? Folder::query()->where('user_id', $user->id)->whereKey((int) $data['folder_id'])->first()
                     : null;
 
-                $subscription = $subscribe->handle($user, $data['feed_url'], $folder);
+                $candidate = DiscoveredFeed::fromArray($data['candidates'][$data['feed_key']]);
+                $subscription = $subscribe->handle(
+                    $user,
+                    $candidate->url,
+                    $folder,
+                    $candidate->title,
+                    $candidate->type,
+                    $candidate->sourceConfig,
+                );
 
                 if (filled($data['title_override'] ?? null)) {
                     $subscription->update(['title_override' => $data['title_override']]);
@@ -122,6 +138,110 @@ class ListSubscriptions extends ListRecords
                     ->title($subscription->wasRecentlyCreated ? __('Feed added.') : __('You already follow this feed.'))
                     ->send();
             });
+    }
+
+    /**
+     * A feed made from a web page without one, via CSS or XPath selectors.
+     */
+    private function addScraperFeedAction(): Action
+    {
+        $selector = fn (string $name, string $label, string $example) => TextInput::make($name)
+            ->label($label)
+            ->placeholder($example)
+            ->maxLength(500);
+
+        return Action::make('addScraperFeed')
+            ->label(__('Web page as feed'))
+            ->icon(Heroicon::OutlinedGlobeAlt)
+            ->color('gray')
+            ->slideOver()
+            ->schema([
+                TextInput::make('url')
+                    ->label(__('Page address'))
+                    ->url()
+                    ->required()
+                    ->maxLength(2000),
+                Radio::make('selector_type')
+                    ->label(__('Selectors'))
+                    ->options(['css' => 'CSS', 'xpath' => 'XPath'])
+                    ->default('css')
+                    ->inline()
+                    ->required(),
+                $selector('item', __('Item'), 'article.teaser')->required()
+                    ->helperText(__('The repeating element; the other selectors are relative to it.')),
+                $selector('title', __('Title'), 'h2'),
+                $selector('link', __('Link'), 'a.more')
+                    ->helperText(__('Empty: the first link of the item.')),
+                $selector('content', __('Content'), '.summary'),
+                $selector('date', __('Date'), 'time'),
+                $selector('image', __('Image'), 'img'),
+                Actions::make([
+                    Action::make('preview')
+                        ->label(__('Load preview'))
+                        ->icon(Heroicon::OutlinedEye)
+                        ->action(function (Get $get, Set $set, ScraperPreview $preview): void {
+                            $set('preview', filled($get('url')) && filled($get('item'))
+                                ? $preview->run((string) $get('url'), self::scraperConfig(fn (string $key) => $get($key)))
+                                : null);
+                        }),
+                ]),
+                ViewField::make('preview')
+                    ->hiddenLabel()
+                    ->view('filament.scraper-preview')
+                    ->dehydrated(false),
+                SubscriptionForm::folderSelect(),
+                TextInput::make('title_override')
+                    ->label(__('Custom title'))
+                    ->maxLength(250),
+            ])
+            ->action(function (array $data, SubscribeToFeed $subscribe, ScraperPreview $preview): void {
+                $config = self::scraperConfig(fn (string $key) => $data[$key] ?? null);
+                $check = $preview->run($data['url'], $config, 1);
+
+                if ($check['items'] === []) {
+                    Notification::make()->danger()
+                        ->title(__('The selectors find no articles.'))
+                        ->body($check['error'])
+                        ->send();
+
+                    throw new Halt;
+                }
+
+                /** @var User $user */
+                $user = auth()->user();
+                $folder = filled($data['folder_id'] ?? null)
+                    ? Folder::query()->where('user_id', $user->id)->whereKey((int) $data['folder_id'])->first()
+                    : null;
+
+                $subscription = $subscribe->handle($user, $data['url'], $folder, $check['title'], FeedType::Scraper, $config);
+
+                if (filled($data['title_override'] ?? null)) {
+                    $subscription->update(['title_override' => $data['title_override']]);
+                }
+
+                Notification::make()->success()
+                    ->title($subscription->wasRecentlyCreated ? __('Feed added.') : __('You already follow this feed.'))
+                    ->send();
+            });
+    }
+
+    /**
+     * Feed `source_config` from the form fields.
+     *
+     * @param  callable(string): mixed  $get
+     * @return array<string, string>
+     */
+    private static function scraperConfig(callable $get): array
+    {
+        $config = ['selector_type' => $get('selector_type') === 'xpath' ? 'xpath' : 'css'];
+
+        foreach (['item', 'title', 'link', 'content', 'date', 'image'] as $key) {
+            if (filled($get($key))) {
+                $config[$key] = trim((string) $get($key));
+            }
+        }
+
+        return $config;
     }
 
     private function importOpmlAction(): Action

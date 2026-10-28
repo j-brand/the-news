@@ -2,8 +2,13 @@
 
 namespace App\Providers;
 
+use App\Services\Feeds\Discovery\FeedDiscoverer;
 use App\Services\Feeds\Parsing\FeedIoParser;
 use App\Services\Feeds\Parsing\FeedParser;
+use App\Services\Feeds\Resolvers\BlueskyResolver;
+use App\Services\Feeds\Resolvers\MastodonResolver;
+use App\Services\Feeds\Resolvers\SourceResolverChain;
+use App\Services\Feeds\Resolvers\YouTubeResolver;
 use App\Services\Http\DnsHostResolver;
 use App\Services\Http\HostResolver;
 use Carbon\CarbonImmutable;
@@ -21,6 +26,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(HostResolver::class, DnsHostResolver::class);
         $this->app->bind(FeedParser::class, FeedIoParser::class);
+
+        // Order matters: YouTube also uses /@handle paths, which Mastodon would claim.
+        $this->app->bind(SourceResolverChain::class, fn ($app) => new SourceResolverChain([
+            $app->make(YouTubeResolver::class),
+            $app->make(MastodonResolver::class),
+            $app->make(BlueskyResolver::class),
+        ], $app->make(FeedDiscoverer::class)));
     }
 
     /**

@@ -189,7 +189,7 @@ class EntryIngestor
             $url = $item->url !== null && Url::isHttp($item->url) ? $item->url : null;
             $base = $url ?? $feed->site_url ?? $feed->url;
 
-            $contentHtml = $this->sanitizer->sanitize($item->contentHtml ?? $item->summaryHtml, $base);
+            $contentHtml = $this->sanitizer->sanitize($this->withVideoEmbed($item), $base);
             $plain = $this->sanitizer->toPlainText($contentHtml, $maxPlain);
             $summarySource = $item->summaryHtml !== null && $item->contentHtml !== null
                 ? $this->sanitizer->toPlainText($item->summaryHtml)
@@ -233,6 +233,22 @@ class EntryIngestor
         }
 
         return $rows;
+    }
+
+    /**
+     * YouTube videos get a player (no-cookie domain, allow-listed by the sanitizer) above the description.
+     */
+    private function withVideoEmbed(ParsedItem $item): ?string
+    {
+        $html = $item->contentHtml ?? $item->summaryHtml;
+        $videoId = $item->media[0]['video_id'] ?? null;
+
+        if (! is_string($videoId) || preg_match('/^[\w-]{6,}$/', $videoId) !== 1) {
+            return $html;
+        }
+
+        return '<iframe src="https://www.youtube-nocookie.com/embed/'.$videoId.'" title="YouTube"'
+            .' width="560" height="315" allowfullscreen></iframe>'.($html ?? '');
     }
 
     /**

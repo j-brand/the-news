@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\FeedHealth;
+use App\Enums\FeedType;
 use App\Enums\FetchOutcome;
 use App\Models\Entry;
 use App\Models\Feed;
@@ -152,4 +153,36 @@ test('items older than the retention window are skipped', function () {
     refresh($this->feed);
 
     expect(Entry::pluck('guid')->all())->toBe(['post-2']);
+});
+
+test('youtube shorts are left out when the feed excludes them', function () {
+    Http::fake([
+        'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv' => Http::response(fixtureBody('feeds/youtube-channel.xml')),
+        'https://www.youtube.com/shorts/shortAAAAAA' => Http::response('', 200),
+        'https://www.youtube.com/shorts/videoBBBBBB' => Http::response('', 303, ['Location' => 'https://www.youtube.com/watch?v=videoBBBBBB']),
+    ]);
+    $feed = Feed::factory()->create([
+        'type' => FeedType::YouTube,
+        'url' => 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv',
+        'source_config' => ['exclude_shorts' => true],
+    ]);
+
+    app(FeedRefresher::class)->refresh($feed);
+
+    expect($feed->entries()->pluck('title')->all())->toBe(['Ein langes Video'])
+        ->and($feed->entries()->sole()->content_html)->toContain('src="https://www.youtube-nocookie.com/embed/videoBBBBBB"');
+});
+
+test('scraper feeds are parsed with their selectors', function () {
+    Http::fake(['https://stadtwerke.example.org/aktuelles' => Http::response(fixtureBody('html/scraper/news.html'))]);
+    $feed = Feed::factory()->create([
+        'type' => FeedType::Scraper,
+        'url' => 'https://stadtwerke.example.org/aktuelles',
+        'source_config' => ['selector_type' => 'css', 'item' => 'article.teaser', 'title' => 'h2'],
+    ]);
+
+    app(FeedRefresher::class)->refresh($feed);
+
+    expect($feed->entries()->count())->toBe(2)
+        ->and($feed->fresh()->title)->toBe('Stadtwerke – Aktuelles');
 });

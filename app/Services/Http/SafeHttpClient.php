@@ -58,6 +58,19 @@ class SafeHttpClient
     }
 
     /**
+     * Status of a HEAD request, without following redirects (e.g. "does this
+     * URL redirect?"). Same SSRF checks and IP pinning as get().
+     *
+     * @param  array<string, string>  $headers
+     *
+     * @throws HttpFetchException
+     */
+    public function status(string $url, array $headers = []): int
+    {
+        return $this->send($url, $headers, 1024 * 1024, 'HEAD')->status();
+    }
+
+    /**
      * Throws when the URL may not be fetched (scheme, private host, unresolvable).
      *
      * @return array{host: string, port: int, ip: string}
@@ -127,7 +140,7 @@ class SafeHttpClient
     /**
      * @param  array<string, string>  $headers
      */
-    private function send(string $url, array $headers, int $maxBytes): Response
+    private function send(string $url, array $headers, int $maxBytes, string $method = 'GET'): Response
     {
         $target = $this->assertAllowed($url);
         $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
@@ -157,7 +170,7 @@ class SafeHttpClient
                         }
                     },
                 ])
-                ->get($url);
+                ->send($method, $url);
         } catch (ConnectionException|TransferException $e) {
             // Our own size-limit exception arrives wrapped by Guzzle.
             for ($cause = $e->getPrevious(); $cause !== null; $cause = $cause->getPrevious()) {

@@ -3,12 +3,14 @@
 namespace App\Services\Feeds;
 
 use App\Enums\FeedHealth;
+use App\Enums\FeedType;
 use App\Enums\FetchOutcome;
 use App\Models\Feed;
 use App\Models\FeedFetchLog;
 use App\Services\Feeds\Parsing\FeedParseException;
 use App\Services\Feeds\Parsing\FeedParser;
 use App\Services\Feeds\Parsing\ParsedFeed;
+use App\Services\Feeds\Parsing\ScraperParser;
 use App\Services\Feeds\Scheduling\IntervalCalculator;
 use App\Services\Http\HttpFetchException;
 use App\Services\Http\HttpResult;
@@ -30,6 +32,8 @@ class FeedRefresher
         private readonly FeedParser $parser,
         private readonly EntryIngestor $ingestor,
         private readonly IntervalCalculator $intervals,
+        private readonly ScraperParser $scraper,
+        private readonly ShortsFilter $shorts,
     ) {}
 
     public function refresh(Feed $feed): FetchOutcome
@@ -55,7 +59,7 @@ class FeedRefresher
                 return $this->fail($feed, $startedAt, $timer, "HTTP {$result->status}", $result);
             }
 
-            $parsed = $this->parser->parse($result->body, $result->url);
+            $parsed = $this->parse($feed, $result);
         } catch (HttpFetchException|FeedParseException $e) {
             return $this->fail($feed, $startedAt, $timer, $e->getMessage(), $result);
         }
@@ -90,6 +94,30 @@ class FeedRefresher
             'If-None-Match' => $feed->etag,
             'If-Modified-Since' => $feed->last_modified,
         ]);
+    }
+
+    /**
+     * @throws FeedParseException
+     */
+    private function parse(Feed $feed, HttpResult $result): ParsedFeed
+    {
+        if ($feed->type === FeedType::Scraper) {
+            return $this->scraper->parse($result->body, $result->url, $feed->source_config);
+        }
+
+        $parsed = $this->parser->parse($result->body, $result->url);
+
+        if ($feed->type === FeedType::YouTube && ($feed->source_config['exclude_shorts'] ?? false) === true) {
+            return new ParsedFeed(
+                title: $parsed->title,
+                siteUrl: $parsed->siteUrl,
+                description: $parsed->description,
+                iconUrl: $parsed->iconUrl,
+                items: $this->shorts->withoutShorts($feed, $parsed->items),
+            );
+        }
+
+        return $parsed;
     }
 
     private function applyMetadata(Feed $feed, ParsedFeed $parsed, HttpResult $result): void

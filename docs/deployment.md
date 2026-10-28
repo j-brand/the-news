@@ -112,6 +112,9 @@ VAPID_PRIVATE_KEY=…
 
 # Telegram-Bot für Regel-Benachrichtigungen (über @BotFather anlegen)
 TELEGRAM_BOT_TOKEN=…
+
+# Optional: YouTube Data API v3, falls die Kanalseite beim Auflösen von @handles nichts liefert
+YOUTUBE_API_KEY=
 ```
 
 Die VAPID-Schlüssel nach dem ersten Einrichten nicht mehr ändern: Sonst müssen alle Geräte die

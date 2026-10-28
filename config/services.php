@@ -40,4 +40,9 @@ return [
         'token' => env('TELEGRAM_BOT_TOKEN'),
     ],
 
+    // Optional: resolves YouTube handles when the channel page cannot be read.
+    'youtube' => [
+        'key' => env('YOUTUBE_API_KEY'),
+    ],
+
 ];

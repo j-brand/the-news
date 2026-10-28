@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\FeedType;
 use App\Filament\Resources\Folders\Pages\ListFolders;
 use App\Filament\Resources\SavedSearches\Pages\ListSavedSearches;
 use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
@@ -51,7 +52,7 @@ test('the add feed wizard discovers and subscribes', function () {
         ->fillForm(['input' => 'https://blog.example.com/'])
         ->goToNextWizardStep()
         ->assertHasNoFormErrors()
-        ->assertSchemaStateSet(['feed_url' => 'https://blog.example.com/feed.xml'])
+        ->assertSchemaStateSet(fn (array $state) => expect($state['candidates'][$state['feed_key']]['url'])->toBe('https://blog.example.com/feed.xml'))
         ->fillForm(['folder_id' => $folder->id, 'title_override' => 'Mein Blog'])
         ->callMountedAction()
         ->assertHasNoFormErrors();
@@ -112,4 +113,36 @@ test('users only see their own saved searches and new ones belong to them', func
         ->assertHasNoFormErrors();
 
     expect(SavedSearch::where('name', 'Energie')->first()?->user_id)->toBe($this->user->id);
+});
+
+test('a web page is added as scraper feed with its selectors', function () {
+    Http::fake(['https://stadtwerke.example.org/aktuelles' => Http::response(fixtureBody('html/scraper/news.html'))]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->callAction('addScraperFeed', data: [
+            'url' => 'https://stadtwerke.example.org/aktuelles',
+            'selector_type' => 'css',
+            'item' => 'article.teaser',
+            'title' => 'h2',
+        ])
+        ->assertHasNoFormErrors();
+
+    $feed = $this->user->subscriptions()->with('feed')->sole()->feed;
+    expect($feed->type)->toBe(FeedType::Scraper)
+        ->and($feed->title)->toBe('Stadtwerke – Aktuelles')
+        ->and($feed->source_config)->toEqual(['selector_type' => 'css', 'item' => 'article.teaser', 'title' => 'h2']);
+});
+
+test('selectors that find nothing do not create a feed', function () {
+    Http::fake(['https://stadtwerke.example.org/aktuelles' => Http::response(fixtureBody('html/scraper/news.html'))]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->callAction('addScraperFeed', data: [
+            'url' => 'https://stadtwerke.example.org/aktuelles',
+            'selector_type' => 'css',
+            'item' => '.gibt-es-nicht',
+        ])
+        ->assertNotified(__('The selectors find no articles.'));
+
+    expect($this->user->subscriptions()->count())->toBe(0);
 });

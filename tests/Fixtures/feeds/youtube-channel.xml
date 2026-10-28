@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <id>yt:channel:abcdefghijklmnopqrstuv</id>
+ <title>Ein Kanal</title>
+ <link rel="alternate" href="https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv"/>
+ <entry>
+  <id>yt:video:shortAAAAAA</id>
+  <yt:videoId>shortAAAAAA</yt:videoId>
+  <yt:channelId>UCabcdefghijklmnopqrstuv</yt:channelId>
+  <title>Ein Short</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=shortAAAAAA"/>
+  <author><name>Ein Kanal</name><uri>https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv</uri></author>
+  <published>2026-10-25T10:00:00+00:00</published>
+  <media:group>
+   <media:title>Ein Short</media:title>
+   <media:thumbnail url="https://i2.ytimg.com/vi/shortAAAAAA/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Beschreibung von Ein Short.</media:description>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:videoBBBBBB</id>
+  <yt:videoId>videoBBBBBB</yt:videoId>
+  <yt:channelId>UCabcdefghijklmnopqrstuv</yt:channelId>
+  <title>Ein langes Video</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=videoBBBBBB"/>
+  <author><name>Ein Kanal</name><uri>https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv</uri></author>
+  <published>2026-10-25T12:00:00+00:00</published>
+  <media:group>
+   <media:title>Ein langes Video</media:title>
+   <media:thumbnail url="https://i2.ytimg.com/vi/videoBBBBBB/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Beschreibung von Ein langes Video.</media:description>
+  </media:group>
+ </entry>
+</feed>
