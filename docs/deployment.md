@@ -41,6 +41,9 @@ OPcache aktiv lassen (`opcache.memory_consumption=64` reicht für beide Apps mei
 
 ## PostgreSQL (bestehende Instanz mitbenutzen)
 
+Die App setzt für ihre Verbindung die Sitzungszeitzone `UTC` (`config/database.php`). Die Zeitzone der
+bestehenden Instanz darf also bleiben, wie sie ist.
+
 Einmalig als Superuser, weil `unaccent` Superuser-Rechte braucht:
 
 ```sql
@@ -85,6 +88,21 @@ Crontab des Benutzers `the-news`:
 ```
 * * * * * cd /var/www/the-news && php artisan schedule:run >> /dev/null 2>&1
 ```
+
+Der Scheduler startet: `feeds:dispatch-due` (minütlich), `entries:purge` (03:30), `maintenance:prune`
+(03:45) und `queue:prune-failed` (täglich, behält eine Woche).
+
+## Backup
+
+Täglicher Dump der Datenbank, 14 Tage aufbewahrt (Crontab des Benutzers `the-news`, `~/.pgpass` mit
+dem Passwort, Rechte 600):
+
+```
+15 3 * * * pg_dump -Fc -h 127.0.0.1 -U the_news the_news > ~/backups/the-news-$(date +\%F).dump && find ~/backups -name 'the-news-*.dump' -mtime +14 -delete
+```
+
+Wiederherstellen: `pg_restore -c -d the_news ~/backups/the-news-YYYY-MM-DD.dump`. Die VAPID-Schlüssel
+aus der `.env` gehören mit ins Backup, sonst müssen alle Geräte Push neu aktivieren.
 
 ## .env (Produktion, Auszug)
 
@@ -182,6 +200,7 @@ git pull
 composer install --no-dev --optimize-autoloader
 pnpm install --frozen-lockfile && pnpm run build   # oder lokal bauen und public/build hochladen
 php artisan migrate --force
+php artisan filament:upgrade      # veröffentlicht die Filament-Assets (nicht im Repo)
 php artisan optimize
 php artisan filament:optimize
 php artisan queue:restart
