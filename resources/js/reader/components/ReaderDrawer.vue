@@ -89,6 +89,14 @@ async function logOut(): Promise<void> {
 
 <template>
     <nav class="flex h-full w-full flex-col">
+        <div
+            class="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-5"
+        >
+            <img src="/icons/icon.svg" alt="" class="size-6 rounded-md" />
+            <span class="text-[15px] font-semibold tracking-tight">
+                the<span class="text-primary">-</span>news
+            </span>
+        </div>
         <div class="flex-1 overflow-y-auto px-2 py-3">
             <DrawerLink
                 :to="{ name: 'view', params: { view: 'unread' } }"
@@ -198,7 +206,7 @@ async function logOut(): Promise<void> {
                 <div class="flex items-center">
                     <button
                         type="button"
-                        class="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent"
+                        class="flex size-(--drawer-item-h) shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent/70"
                         :aria-label="$t('Toggle folder')"
                         :aria-expanded="
                             !ui.collapsedFolders.includes(folder.id)
@@ -227,7 +235,7 @@ async function logOut(): Promise<void> {
                 </div>
                 <div
                     v-if="!ui.collapsedFolders.includes(folder.id)"
-                    class="ml-6"
+                    class="ml-6 border-l border-sidebar-border pl-1"
                 >
                     <DrawerLink
                         v-for="subscription in navigation.subscriptionsByFolder.get(

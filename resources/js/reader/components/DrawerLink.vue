@@ -15,8 +15,8 @@ defineEmits<{ navigate: [] }>();
 <template>
     <RouterLink
         :to="to"
-        class="flex min-h-10 items-center gap-3 rounded-md px-3 text-sm hover:bg-sidebar-accent"
-        active-class="bg-sidebar-accent font-semibold"
+        class="group flex min-h-(--drawer-item-h) items-center gap-3 rounded-md px-3 text-sm transition-colors hover:bg-sidebar-accent/70"
+        active-class="bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
         @click="$emit('navigate')"
     >
         <img
@@ -32,7 +32,7 @@ defineEmits<{ navigate: [] }>();
         </span>
         <span
             v-if="count"
-            class="shrink-0 text-xs text-muted-foreground tabular-nums"
+            class="shrink-0 text-xs text-muted-foreground tabular-nums group-[.router-link-active]:text-primary"
         >
             {{ count }}
         </span>

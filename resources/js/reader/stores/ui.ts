@@ -3,6 +3,8 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { ViewMode } from '../api/types';
 
+export type Density = 'compact' | 'normal' | 'comfortable';
+
 export type ReadingSettings = {
     size: 's' | 'm' | 'l' | 'xl';
     font: 'sans' | 'serif';
@@ -34,6 +36,8 @@ export const useUiStore = defineStore('ui', () => {
     );
     /** Default view of lists; a feed's own view (admin) overrides it. */
     const viewMode = useLocalStorage<ViewMode>('reader.viewMode', 'list');
+    /** Spacing of lists and the drawer. */
+    const density = useLocalStorage<Density>('reader.density', 'normal');
     /** Prefetch article images for offline reading only on Wi-Fi. */
     const imagesOnWifiOnly = useLocalStorage('reader.imagesOnWifiOnly', true);
     /** Article typography on this device. */
@@ -61,6 +65,7 @@ export const useUiStore = defineStore('ui', () => {
         showRead,
         order,
         viewMode,
+        density,
         imagesOnWifiOnly,
         reading,
         collapsedFolders,

@@ -17,8 +17,14 @@ export default defineConfig({
             ],
             refresh: true,
             fonts: [
-                bunny('Instrument Sans', {
-                    weights: [400, 500, 600],
+                bunny('Inter', {
+                    weights: [400, 500, 600, 700],
+                }),
+                // Article font ("Aa" menu); only needed once an article is open.
+                bunny('Literata', {
+                    weights: [400, 700],
+                    styles: ['normal', 'italic'],
+                    preload: false,
                 }),
             ],
         }),

@@ -705,5 +705,8 @@
     "Reason": "Grund",
     "Scheduler": "Scheduler",
     "A folder with this name already exists.": "Einen Ordner mit diesem Namen gibt es schon.",
-    "New folder": "Neuer Ordner"
+    "New folder": "Neuer Ordner",
+    "Density": "Dichte",
+    "Compact": "Kompakt",
+    "Comfortable": "Luftig"
 }

@@ -107,10 +107,13 @@ function onClick(event: MouseEvent): void {
         </div>
         <RouterLink
             :to="to"
-            class="relative block bg-background select-none"
+            class="relative block bg-background transition-colors select-none hover:bg-muted/60"
             :class="[
-                { 'bg-accent': isActive },
-                mode === 'cards' ? '' : 'px-4 py-3',
+                {
+                    'bg-accent shadow-[inset_3px_0_0_var(--primary)] hover:bg-accent':
+                        isActive,
+                },
+                mode === 'cards' ? '' : 'px-4 py-(--row-py)',
             ]"
             :style="{
                 transform: `translateX(${offset}px)`,
@@ -128,7 +131,7 @@ function onClick(event: MouseEvent): void {
             />
             <div
                 :class="{
-                    'px-4 py-3': mode === 'cards',
+                    'px-4 py-(--row-py)': mode === 'cards',
                     'flex gap-3': mode === 'magazine',
                 }"
             >
@@ -136,6 +139,11 @@ function onClick(event: MouseEvent): void {
                     <div
                         class="flex items-center gap-2 text-xs text-muted-foreground"
                     >
+                        <span
+                            v-if="!entry.is_read"
+                            class="size-1.5 shrink-0 rounded-full bg-primary"
+                            :aria-label="$t('Unread')"
+                        />
                         <img
                             v-if="subscription?.icon_url"
                             :src="subscription.icon_url"
@@ -159,14 +167,12 @@ function onClick(event: MouseEvent): void {
                         />
                     </div>
                     <div
-                        class="mt-1 text-[15px] leading-snug"
+                        class="mt-(--row-gap) text-(length:--row-title) leading-snug tracking-[-0.005em]"
                         :class="[
                             entry.is_read
                                 ? 'text-muted-foreground'
                                 : 'font-semibold text-foreground',
-                            mode === 'cards'
-                                ? 'line-clamp-3 text-base'
-                                : 'line-clamp-2',
+                            mode === 'cards' ? 'line-clamp-3' : 'line-clamp-2',
                         ]"
                     >
                         <template v-if="entry.title">
@@ -183,7 +189,7 @@ function onClick(event: MouseEvent): void {
                     </div>
                     <p
                         v-if="mode !== 'list' && entry.summary"
-                        class="mt-1 text-sm text-muted-foreground"
+                        class="mt-(--row-gap) text-sm leading-relaxed text-muted-foreground"
                         :class="
                             mode === 'cards' ? 'line-clamp-3' : 'line-clamp-2'
                         "

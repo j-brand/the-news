@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watchEffect } from 'vue';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
 import { login } from '@/routes';
@@ -20,6 +20,11 @@ const ui = useUiStore();
 const ready = ref(false);
 
 useReaderShortcuts();
+
+// On <html>, so the drawer sheet (teleported to <body>) picks it up too.
+watchEffect(() => {
+    document.documentElement.dataset.density = ui.density;
+});
 
 onMounted(async () => {
     sync.onSynced(() => void entries.refreshAfterSync());

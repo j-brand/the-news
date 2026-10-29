@@ -30,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
             // `login` route, so password, 2FA and passkeys live in one place.
             ->brandName('the-news')
             ->colors([
-                'primary' => Color::Orange,
+                'primary' => Color::Teal,
             ])
             ->darkMode()
             ->sidebarCollapsibleOnDesktop()

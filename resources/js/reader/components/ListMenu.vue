@@ -171,6 +171,21 @@ function markAll(): void {
                     {{ $t('Cards') }}
                 </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel class="text-xs text-muted-foreground">
+                {{ $t('Density') }}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup v-model="ui.density">
+                <DropdownMenuRadioItem value="compact">
+                    {{ $t('Compact') }}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="normal">
+                    {{ $t('Normal') }}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="comfortable">
+                    {{ $t('Comfortable') }}
+                </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
             <template v-if="subscription">
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel class="text-xs text-muted-foreground">
