@@ -14,6 +14,11 @@
 /resources/js/routes
 /resources/js/wayfinder
 /vendor
+/.devenv
+/.devenv.flake.nix
+/.direnv
+/devenv.local.nix
+/devenv.local.yaml
 .DS_Store
 .env
 .env.backup

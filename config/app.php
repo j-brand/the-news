@@ -123,4 +123,21 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Trusted Proxies
+    |--------------------------------------------------------------------------
+    |
+    | Addresses or CIDR ranges (comma separated) of reverse proxies whose X-Forwarded-* headers are
+    | believed: client IP, scheme and host. Set for the dev VM behind its reverse proxy; empty in
+    | production, where nginx serves the app directly: a proxy trusted by mistake would let every
+    | client choose its own IP. Applied in AppServiceProvider.
+    |
+    */
+
+    'trusted_proxies' => array_values(array_filter(array_map(
+        trim(...),
+        explode(',', (string) env('TRUSTED_PROXIES', '')),
+    ))),
+
 ];

@@ -5,7 +5,39 @@ import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { VitePWA } from 'vite-plugin-pwa';
-import { defineConfig, lazyPlugins } from 'vite-plus';
+import { defineConfig, lazyPlugins, loadEnv } from 'vite-plus';
+
+const env = loadEnv('', process.cwd(), '');
+
+/**
+ * Where the browser reaches the dev server: THENEWS_VITE_URL behind the dev VM's reverse proxy (its own host
+ * name with TLS and WebSockets, the page itself is on APP_URL), else http://localhost:<port> (port forwarding).
+ * The server binds to all interfaces (devenv.nix), so the address it listens on is no URL for the browser.
+ */
+const publicDevServer = env.THENEWS_VITE_URL
+    ? new URL(env.THENEWS_VITE_URL)
+    : null;
+
+const devServer = publicDevServer
+    ? {
+          origin: publicDevServer.origin,
+          allowedHosts: [publicDevServer.hostname],
+          hmr: {
+              protocol: publicDevServer.protocol === 'https:' ? 'wss' : 'ws',
+              host: publicDevServer.hostname,
+              clientPort:
+                  Number(publicDevServer.port) ||
+                  (publicDevServer.protocol === 'https:' ? 443 : 80),
+          },
+          // laravel-vite-plugin allows only `origin` once it is set: the pages come from APP_URL.
+          cors: {
+              origin: [
+                  ...(env.APP_URL ? [new URL(env.APP_URL).origin] : []),
+                  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+              ],
+          },
+      }
+    : { hmr: { host: 'localhost' } };
 
 export default defineConfig({
     plugins: lazyPlugins(() => [
@@ -65,6 +97,7 @@ export default defineConfig({
         setupFiles: ['resources/js/reader/test/setup.ts'],
     },
     server: {
+        ...devServer,
         watch: {
             ignored: [
                 '**/.agents/**',

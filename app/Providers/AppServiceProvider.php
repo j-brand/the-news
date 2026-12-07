@@ -12,6 +12,7 @@ use App\Services\Feeds\Resolvers\YouTubeResolver;
 use App\Services\Http\DnsHostResolver;
 use App\Services\Http\HostResolver;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -49,6 +50,10 @@ class AppServiceProvider extends ServiceProvider
     protected function configureDefaults(): void
     {
         Date::use(CarbonImmutable::class);
+
+        if (config('app.trusted_proxies') !== []) {
+            TrustProxies::at(config('app.trusted_proxies'));
+        }
 
         DB::prohibitDestructiveCommands(
             app()->isProduction(),

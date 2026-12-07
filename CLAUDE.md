@@ -16,11 +16,12 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 ## Konventionen
 
 - UI-Texte nur auf Deutsch, immer über `__()` bzw. `lang/de.json`.
-- Alles über Sail: `vendor/bin/sail artisan …`, `vendor/bin/sail pnpm …`. Lokal ist kein PHP installiert.
+- Entwicklung mit devenv (`devenv.nix`, `devenv.yaml`, `.envrc`; devenv ≥ 2.3, direnv + nix-direnv, einmal `direnv allow`), kein Sail/Docker. PHP 8.4 (wie Produktion und CI), Node 22, pnpm, Composer, PostgreSQL 18 kommen aus devenv. Befehle in der direnv-Shell direkt: `php artisan …`, `composer …`, `pnpm …`; anderswo `direnv exec . <befehl>`. Claude Code bekommt die Umgebung über einen SessionStart-Hook (`.claude/settings.json`, gitignored).
+- `.env` liest nur Laravel: devenv exportiert keine `DB_*`, `APP_*`, `MAIL_*` (sonst schlüge eine echte Umgebungsvariable das `DB_DATABASE=testing` aus `phpunit.xml`, und `RefreshDatabase` leerte `the_news`).
 - Paketmanager fürs Frontend ist pnpm.
-- Vor dem Commit: `vendor/bin/sail composer test` (Pint, PHPStan, Pest).
+- Vor dem Commit: `composer test` (Pint, PHPStan, Pest, Vitest).
 - Ausgehende HTTP-Requests auf benutzergesteuerte URLs immer über den zentralen `SafeHttpClient` (SSRF-Schutz). Dort nie die Guzzle-Option `stream` setzen: Der Stream-Handler verwirft das IP-Pinning per `CURLOPT_RESOLVE`, und `Http::fake()` verdeckt das in Tests.
-- Service Worker: `resources/js/sw.ts` (Workbox, `vite-plugin-pwa` mit `injectManifest`), eigene `tsconfig.sw.json` mit WebWorker-Lib, darf nichts DOM-Abhängiges importieren (auch keine Wayfinder-Helfer). Registriert wird er nur im Production-Build; PWA und Offline daher immer mit `vendor/bin/sail pnpm run build` testen, nicht mit dem Dev-Server. Schemaänderungen am Dexie-Store brauchen eine neue `version()` in `reader/db/schema.ts`.
+- Service Worker: `resources/js/sw.ts` (Workbox, `vite-plugin-pwa` mit `injectManifest`), eigene `tsconfig.sw.json` mit WebWorker-Lib, darf nichts DOM-Abhängiges importieren (auch keine Wayfinder-Helfer). Registriert wird er nur im Production-Build; PWA und Offline daher immer mit `pnpm run build` testen, nicht mit dem Dev-Server. Schemaänderungen am Dexie-Store brauchen eine neue `version()` in `reader/db/schema.ts`.
 - Volltext (`app/Services/FullText`): Site-Configs aus `j0k3r/graby-site-config` (eigener Interpreter), sonst Readability. XPath der Site-Configs läuft auf dem klassischen `DOMDocument`: `Dom\XPath` findet in HTML5-Dokumenten keine Elemente ohne Namespace-Präfix. Nach der Umwandlung nach UTF-8 `<meta charset>` entfernen, sonst dekodiert libxml erneut.
 - Suche: `websearch_to_tsquery('de_unaccent', …)` auf `entries.search_vector`; der deutsche Stemmer bildet „Muenchen“ und „München“ gleich ab. Gespeicherte Suchen sind vorberechnet (`saved_search_entries`, `SavedSearchMatcher`): bei neuen Einträgen, nach Volltext und bei geänderter Query. Wer Treffer ändert, muss die betroffenen `user_entries` anfassen (txid), damit der Offline-Sync es mitbekommt.
 - Filter und Regeln (`app/Services/Rules`): `SubscriberProcessor` läuft beim Einspielen pro Abonnent (Duplikate → Filter → Regeln). Aktionen sind Klassen in `config/rules.php`; Filter dürfen nur Aktionen mit `allowedInFilters()`. Benachrichtigungen gehen gebündelt als `SendEntryNotifications` (Queue `notifications`, `afterCommit`), `entry_notifications` verhindert Doppelsendungen.
@@ -30,14 +31,19 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 - Dexie-Schema: neue Felder an `StoredEntry` brauchen eine `version()`-Migration mit Defaults für alte Zeilen.
 - Nie reaktive Vue-Objekte (Proxys) in Dexie schreiben: IndexedDB kann sie nicht klonen. Die Outbox und `navigation.persist()` speichern JSON-Kopien; Store-Änderungen laufen über `commit()` (lokale Änderung und Outbox in einer Transaktion).
 - Zeitstempel für Last-Write-Wins nie als Carbon binden (Laravel schneidet auf `Y-m-d H:i:s` ohne Zeitzone), sondern über `App\Support\Postgres::timestamp()`.
-- Frontend-Tests: Vitest über `vendor/bin/sail pnpm run test` (`vp test`, Dateien `resources/js/**/*.test.ts`, IndexedDB per `fake-indexeddb`); läuft auch in `composer test`.
+- Frontend-Tests: Vitest über `pnpm run test` (`vp test`, Dateien `resources/js/**/*.test.ts`, IndexedDB per `fake-indexeddb`); läuft auch in `composer test`.
 - Bild-URLs werden mit der Original-URL gespeichert und erst bei der Ausgabe (API-Resources) über `ImageProxy` auf `/img/{sig}/{url}` umgeschrieben. Die Proxy-Route liegt bewusst außerhalb der `web`-Gruppe (keine Session/Cookies, cachebar).
 - Neue Übersetzungs-Keys (englisch) in `lang/de.json` eintragen; `tests/Feature/TranslationsTest.php` schlägt sonst fehl.
 - Tests: Feature-Tests blockieren echte HTTP-Requests (`Http::preventStrayRequests`) und lösen jeden Host auf eine öffentliche IP auf (`Tests\Support\StaticHostResolver`). Fixtures liegen in `tests/Fixtures`; Inhalt per `fixtureBody('feeds/rss2.xml')` (Pests `fixture()` liefert nur den Pfad).
 
-## Lokale Ports (Sail)
+## Lokale Umgebung (devenv)
 
-App: http://localhost:8100 · Vite: 5174 · Postgres: 5433 · Mailpit: http://localhost:8026
+- `devenv up -d` startet `postgres`, `mailpit`, `app` (`artisan serve --no-reload`, 4 Worker), `queue` und `scheduler`; `vite` nur per `devenv processes start vite`. `devenv processes list|logs|restart|stop <name>`, `devenv down`.
+- Nach Änderungen an der `.env`: `devenv processes restart app`; nach Code-Änderungen: `php artisan queue:restart` (der Worker beendet seinen Job und startet neu; `schedule:work` lädt den Code jede Minute frisch).
+- Ports: App `3010` (alle Schnittstellen, für den Reverse Proxy), Vite `3011` (alle Schnittstellen), Postgres `54330`, Mailpit SMTP `1027` / UI `8027` (nur 127.0.0.1). `strict_ports`: Belegte Ports führen zum Fehler statt zum Ausweichen. 3000–3006, 5173, 8000, 8010, 8026, 54329 gehören anderen Projekten auf der VM.
+- Datenbank: devenv-Task `news:db-roles` legt bei jedem `devenv up` die App-Rolle (`DB_USERNAME`, kein Superuser) und die Datenbanken `the_news` und `testing` an (idempotent, einzeln: `devenv tasks run news:db-roles`). `psql` in der Shell ist der Superuser (eigener OS-Nutzer) über den Socket.
+- PHP-Prozesse laufen über das devenv-Skript `capped <MemoryMax> <CPUQuota> <befehl…>` in eigenen systemd-Scopes (VM ohne Swap, mit anderen Projekten geteilt).
+- Hinter dem Reverse Proxy: `APP_URL` auf die https-Adresse, `TRUSTED_PROXIES` auf die Adresse des Proxys; Vite mit HMR über einen eigenen Proxy-Host in `THENEWS_VITE_URL`. In Produktion bleiben beide leer.
 
 ===
 
@@ -51,7 +57,7 @@ App: http://localhost:8100 · Vite: 5174 · Postgres: 5433 · Mailpit: http://lo
 This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
-- PHP packages: run `vendor/bin/sail composer show --direct` to list direct dependencies with versions, or `vendor/bin/sail composer show <vendor/package>` for a single package.
+- PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
 - JS packages: check `package.json` for the installed versions.
 
 ## Skills Activation
@@ -75,7 +81,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `vendor/bin/sail pnpm run build` or ask the user to run `vendor/bin/sail pnpm run dev` or `vendor/bin/sail composer run dev`.
+- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `pnpm run build` or ask the user to run `pnpm run dev` or `composer run dev`.
 
 ## Documentation Files
 
@@ -113,15 +119,15 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Artisan
 
-- Run Artisan commands directly via the command line (e.g., `vendor/bin/sail artisan route:list`). Use `vendor/bin/sail artisan list` to discover available commands and `vendor/bin/sail artisan [command] --help` to check parameters.
-- Inspect routes with `vendor/bin/sail artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
-- Read configuration values using dot notation: `vendor/bin/sail artisan config:show app.name`, `vendor/bin/sail artisan config:show database.default`. Or read config files directly from the `config/` directory.
+- Run Artisan commands directly via the command line (e.g., `php artisan route:list`). Use `php artisan list` to discover available commands and `php artisan [command] --help` to check parameters.
+- Inspect routes with `php artisan route:list`. Filter with: `--method=GET`, `--name=users`, `--path=api`, `--except-vendor`, `--only-vendor`.
+- Read configuration values using dot notation: `php artisan config:show app.name`, `php artisan config:show database.default`. Or read config files directly from the `config/` directory.
 
 ## Tinker
 
 - Execute PHP in app context for debugging and testing code. Do not create models without user approval, prefer tests with factories instead. Prefer existing Artisan commands over custom tinker code.
-- Always use single quotes to prevent shell expansion: `vendor/bin/sail artisan tinker --execute 'Your::code();'`
-  - Double quotes for PHP strings inside: `vendor/bin/sail artisan tinker --execute 'User::where("active", true)->count();'`
+- Always use single quotes to prevent shell expansion: `php artisan tinker --execute 'Your::code();'`
+  - Double quotes for PHP strings inside: `php artisan tinker --execute 'User::where("active", true)->count();'`
 
 === php rules ===
 
@@ -139,20 +145,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 # Deployment
 
 - Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
-
-=== sail rules ===
-
-# Laravel Sail
-
-- This project runs inside Laravel Sail's Docker containers. You MUST execute all commands through Sail.
-- Start services using `vendor/bin/sail up -d` and stop them with `vendor/bin/sail stop`.
-- Open the application in the browser by running `vendor/bin/sail open`.
-- Always prefix PHP, Artisan, Composer, and Node commands with `vendor/bin/sail`. Examples:
-    - Run Artisan Commands: `vendor/bin/sail artisan migrate`
-    - Install Composer packages: `vendor/bin/sail composer install`
-    - Execute Node commands: `vendor/bin/sail pnpm run dev`
-    - Execute PHP scripts: `vendor/bin/sail php [script]`
-- View all available Sail commands by running `vendor/bin/sail` without arguments.
 
 === tests rules ===
 
@@ -191,13 +183,13 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 # Do Things the Laravel Way
 
-- Use `vendor/bin/sail artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using `vendor/bin/sail artisan list` and check their parameters with `vendor/bin/sail artisan [command] --help`.
-- If you're creating a generic PHP class, use `vendor/bin/sail artisan make:class`.
+- Use `php artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using `php artisan list` and check their parameters with `php artisan [command] --help`.
+- If you're creating a generic PHP class, use `php artisan make:class`.
 - Pass `--no-interaction` to all Artisan commands to ensure they work without user input. You should also pass the correct `--options` to ensure correct behavior.
 
 ### Model Creation
 
-- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `vendor/bin/sail artisan make:model --help` to check the available options.
+- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `php artisan make:model --help` to check the available options.
 
 ## APIs & Eloquent Resources
 
@@ -211,7 +203,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 - When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
-- When creating tests, make use of `vendor/bin/sail artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
+- When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
 
 === wayfinder/core rules ===
 
@@ -223,24 +215,24 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 
 # Laravel Pint Code Formatter
 
-- If you have modified any PHP files, you must run `vendor/bin/sail bin pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
-- Do not run `vendor/bin/sail bin pint --test --format agent`, simply run `vendor/bin/sail bin pint --format agent` to fix any formatting issues.
+- If you have modified any PHP files, you must run `vendor/bin/pint --dirty --format agent` before finalizing changes to ensure your code matches the project's expected style.
+- Do not run `vendor/bin/pint --test --format agent`, simply run `vendor/bin/pint --format agent` to fix any formatting issues.
 
 === pest/core rules ===
 
 # Pest
 
-- This project uses Pest. Create tests with `vendor/bin/sail artisan make:test --pest {name}`.
+- This project uses Pest. Create tests with `php artisan make:test --pest {name}`.
 - Do not include the test suite directory in `{name}`. Use `SomeFeatureTest`, not `Feature/SomeFeatureTest`.
 - Read the `testing-best-practices` skill for guidance on coverage, naming, structure, dependency isolation, and review.
 - Do not delete tests or test files without approval. They are part of the application.
 
 ## Running Tests
 
-- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `vendor/bin/sail artisan test --compact`.
+- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
 - Rerun a test after each change to it.
-- Run `vendor/bin/sail bin pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
-- After the feature tests pass, ask the user to run the complete suite with `vendor/bin/sail artisan test --compact`.
+- Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
+- After the feature tests pass, ask the user to run the complete suite with `php artisan test --compact`.
 
 === inertia-vue/core rules ===
 
