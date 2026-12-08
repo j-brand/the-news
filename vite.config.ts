@@ -41,25 +41,28 @@ const devServer = publicDevServer
 
 export default defineConfig({
     plugins: lazyPlugins(() => [
-        laravel({
-            input: [
-                'resources/css/app.css',
-                'resources/js/app.ts',
-                'resources/js/reader/main.ts',
-            ],
-            refresh: true,
-            fonts: [
-                bunny('Inter', {
-                    weights: [400, 500, 600, 700],
-                }),
-                // Article font ("Aa" menu); only needed once an article is open.
-                bunny('Literata', {
-                    weights: [400, 700],
-                    styles: ['normal', 'italic'],
-                    preload: false,
-                }),
-            ],
-        }),
+        // Not under Vitest: the tests need no entry points, and in CI (`CI` set) the plugin refuses to start a
+        // dev server, which is what Vitest runs.
+        !process.env.VITEST &&
+            laravel({
+                input: [
+                    'resources/css/app.css',
+                    'resources/js/app.ts',
+                    'resources/js/reader/main.ts',
+                ],
+                refresh: true,
+                fonts: [
+                    bunny('Inter', {
+                        weights: [400, 500, 600, 700],
+                    }),
+                    // Article font ("Aa" menu); only needed once an article is open.
+                    bunny('Literata', {
+                        weights: [400, 700],
+                        styles: ['normal', 'italic'],
+                        preload: false,
+                    }),
+                ],
+            }),
         inertia(),
         tailwindcss(),
         vue({
