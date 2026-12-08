@@ -67,10 +67,9 @@ in
     pkgs.coreutils
     pkgs.gzip
     pkgs.procps
-    # For Claude Code's MCP servers (.mcp.json): Playwright drives nixpkgs' Chromium (its own downloaded
-    # browsers do not run on NixOS), gitea-mcp talks to the Gitea instance behind `origin`.
+    # For Claude Code's Playwright MCP server (.mcp.json): it drives nixpkgs' Chromium, its own downloaded
+    # browsers do not run on NixOS.
     pkgs.chromium
-    pkgs.gitea-mcp-server
   ];
 
   # Postgres sorts like production (en_US.UTF-8); devenv's default is C.
