@@ -16,8 +16,8 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
  */
 class ContentSanitizer
 {
-    /** Hosts whose iframes (video embeds) are kept. */
-    private const array IFRAME_HOSTS = [
+    /** Hosts whose iframes (video embeds) are kept; the reader's CSP allows them as frame sources. */
+    public const array IFRAME_HOSTS = [
         'www.youtube-nocookie.com',
         'player.vimeo.com',
     ];

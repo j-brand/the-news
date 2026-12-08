@@ -7,7 +7,7 @@
         <meta name="theme-color" content="#0f1315" media="(prefers-color-scheme: dark)">
 
         {{-- Apply dark mode before first paint (same logic as app.blade.php) --}}
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             (function() {
                 const appearance = '{{ $appearance ?? "system" }}';
 

@@ -132,19 +132,41 @@ aus der `.env` gehören mit ins Backup, sonst müssen alle Geräte Push neu akti
 ```
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://news.example.de
+APP_KEY=                          # einmalig `php artisan key:generate`, danach nie ändern
+APP_URL=https://news.example.de   # exakt, ohne Schrägstrich am Ende (Links in Mails, Bild-Proxy)
 APP_LOCALE=de
+
+# nginx liefert die App direkt aus: kein vertrauter Proxy, sonst könnten Clients ihre IP fälschen
+# (Login-Drosselung). Nur auf der Entwicklungs-VM hinter ihrem Reverse Proxy gesetzt.
+TRUSTED_PROXIES=
+
+LOG_CHANNEL=stack
+LOG_STACK=daily
+LOG_LEVEL=warning
 
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
+DB_PORT=5432
 DB_DATABASE=the_news
 DB_USERNAME=the_news
+DB_PASSWORD=…
 
 QUEUE_CONNECTION=database
 CACHE_STORE=database
 SESSION_DRIVER=file
 SESSION_LIFETIME=43200
+SESSION_ENCRYPT=true
 SESSION_SECURE_COOKIE=true
+
+# Mail für E-Mail-Bestätigung und Passwort-Reset (z. B. dasselbe Postfach wie The Tutor, smtps/465)
+MAIL_MAILER=smtp
+MAIL_SCHEME=smtps
+MAIL_HOST=…
+MAIL_PORT=465
+MAIL_USERNAME=…
+MAIL_PASSWORD=…
+MAIL_FROM_ADDRESS=news@example.de
+MAIL_FROM_NAME="${APP_NAME}"
 
 # Web Push: einmalig `php artisan webpush:vapid` (schreibt die Schlüssel in .env)
 VAPID_SUBJECT="${APP_URL}"
@@ -160,6 +182,23 @@ YOUTUBE_API_KEY=
 
 Die VAPID-Schlüssel nach dem ersten Einrichten nicht mehr ändern: Sonst müssen alle Geräte die
 Benachrichtigungen neu aktivieren.
+
+## Erster Start
+
+Einmalig als Benutzer `the-news`, die Schlüssel vor dem ersten Deploy (siehe unten), weil
+`php artisan optimize` die Konfiguration samt `.env` zwischenspeichert:
+
+```
+php artisan key:generate
+php artisan webpush:vapid
+# … erster Deploy (Ablauf je Deploy) …
+php artisan app:create-user --admin   # fragt Name, E-Mail und Passwort; die Adresse gilt als bestätigt
+```
+
+Es gibt keine öffentliche Registrierung; weitere Benutzer legt ebenfalls `app:create-user` an (ohne
+`--admin` sehen sie die globalen Admin-Bereiche nicht). Danach in den Einstellungen 2FA oder einen
+Passkey einrichten. **Kein `db:seed`:** Der DemoSeeder legt in Produktion nichts an, er ist nur für
+die Entwicklung.
 
 ## nginx
 
@@ -180,6 +219,9 @@ server {
     ssl_certificate     /etc/letsencrypt/live/news.example.de/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/news.example.de/privkey.pem;
 
+    # Die übrigen Security-Header (CSP mit Nonce, X-Frame-Options usw.) setzt die App.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
     index index.php;
     charset utf-8;
     client_max_body_size 10m;   # OPML-Upload
@@ -188,6 +230,8 @@ server {
     location /build/ {
         expires max;
         add_header Cache-Control "public, immutable";
+        # add_header in einer location ersetzt die des server-Blocks: HSTS hier wiederholen.
+        add_header Strict-Transport-Security "max-age=31536000" always;
         try_files $uri =404;
     }
 

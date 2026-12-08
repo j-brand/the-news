@@ -233,6 +233,13 @@ class DemoSeeder extends Seeder
      */
     public function run(): void
     {
+        // The demo user has a known password: never on a public server.
+        if (app()->isProduction()) {
+            $this->command?->warn('No demo data in production. Create the user with app:create-user.');
+
+            return;
+        }
+
         // Same data on every run.
         fake()->seed(20261207);
 

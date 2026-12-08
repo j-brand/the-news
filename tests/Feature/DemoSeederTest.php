@@ -50,3 +50,12 @@ test('it leaves a user with subscriptions alone', function () {
     expect(DB::table('subscriptions')->count())->toBe(9)
         ->and(DB::table('entries')->count())->toBe(52);
 });
+
+test('it seeds nothing in production', function () {
+    app()->detectEnvironment(fn (): string => 'production');
+
+    $this->seed(DemoSeeder::class);
+
+    $this->assertDatabaseMissing('users', ['email' => DemoSeeder::EMAIL]);
+    $this->assertDatabaseCount('feeds', 0);
+});
