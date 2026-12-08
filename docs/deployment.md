@@ -5,13 +5,13 @@ Anwendung samt PostgreSQL läuft. the-news soll daneben mit möglichst wenig RAM
 
 ## Laufzeit-Komponenten
 
-| Komponente | Zweck | RAM (Richtwert) |
-|---|---|---|
-| nginx | HTTPS, statische Dateien, PHP-FPM | ~10 MB (oft schon vorhanden) |
-| PHP-FPM 8.4, Pool `the-news`, `pm = ondemand` | Web-Requests | 0 MB im Leerlauf, ~40–60 MB pro aktivem Kind |
-| `queue:work` (systemd) | Feed-Abrufe, Volltext, Benachrichtigungen | ~60–80 MB |
-| Cron `schedule:run` (jede Minute) | stößt fällige Abrufe an | kurzlebig, ~0 MB im Leerlauf |
-| PostgreSQL (bestehende Instanz) | Daten, Suche, Queue, Cache | kein zusätzlicher Server, nur eine weitere Datenbank |
+| Komponente                                    | Zweck                                     | RAM (Richtwert)                                      |
+| --------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| nginx                                         | HTTPS, statische Dateien, PHP-FPM         | ~10 MB (oft schon vorhanden)                         |
+| PHP-FPM 8.4, Pool `the-news`, `pm = ondemand` | Web-Requests                              | 0 MB im Leerlauf, ~40–60 MB pro aktivem Kind         |
+| `queue:work` (systemd)                        | Feed-Abrufe, Volltext, Benachrichtigungen | ~60–80 MB                                            |
+| Cron `schedule:run` (jede Minute)             | stößt fällige Abrufe an                   | kurzlebig, ~0 MB im Leerlauf                         |
+| PostgreSQL (bestehende Instanz)               | Daten, Suche, Queue, Cache                | kein zusätzlicher Server, nur eine weitere Datenbank |
 
 Kein Redis, kein Horizon, kein Node-Prozess zur Laufzeit (Assets werden gebaut ausgeliefert).
 

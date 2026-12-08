@@ -137,6 +137,11 @@ export default defineConfig({
             'composer.json',
             'resources/js/components/ui/*',
             'resources/views/mail/*',
+            // Test input: must stay byte for byte (charset tests read Latin-1 files).
+            'tests/Fixtures/**',
+            // Written by Laravel Boost (boost:install/update), reformatted on every composer update.
+            'boost.json',
+            'CLAUDE.md',
         ],
         sortTailwindcss: {
             functions: ['clsx', 'cn', 'cva'],

@@ -1,5 +1,3 @@
-@AGENTS.md
-
 # the-news – Projektnotizen
 
 Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutzer, aber alle Daten hängen an `user_id`.

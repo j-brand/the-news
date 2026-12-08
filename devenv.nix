@@ -43,6 +43,10 @@ let
     until php artisan migrate:status --no-interaction >/dev/null 2>&1; do sleep 5; done
     ${command}
   '';
+
+  # Readiness of a long-running artisan command: its PHP process (inside the capped scope) is up. Matches only
+  # this project's checkout, the-tutor runs workers too.
+  workerRunning = command: "pgrep -u \"$(id -u)\" -f ${lib.escapeShellArg "^[^ ]*/bin/php artisan ${command}"} | xargs -r -I{} readlink /proc/{}/cwd | grep -qx ${lib.escapeShellArg config.devenv.root}";
 in
 {
   dotenv.disableHint = true;
@@ -59,7 +63,15 @@ in
     pnpm.enable = true;
   };
 
-  packages = [ pkgs.coreutils pkgs.gzip pkgs.procps ];
+  packages = [
+    pkgs.coreutils
+    pkgs.gzip
+    pkgs.procps
+    # For Claude Code's MCP servers (.mcp.json): Playwright drives nixpkgs' Chromium (its own downloaded
+    # browsers do not run on NixOS), gitea-mcp talks to the Gitea instance behind `origin`.
+    pkgs.chromium
+    pkgs.gitea-mcp-server
+  ];
 
   # Postgres sorts like production (en_US.UTF-8); devenv's default is C.
   env.LOCALE_ARCHIVE = "${pkgs.glibcLocales.override { allLocales = false; locales = [ "en_US.UTF-8/UTF-8" ]; }}/lib/locale/locale-archive";
@@ -156,6 +168,8 @@ in
     # One worker for all queues, as in production. After code changes: `php artisan queue:restart`.
     queue = {
       exec = afterMigrations (capped "768M" "100%" "php artisan queue:work --queue=fetch,notifications,fulltext,default --sleep=3 --max-time=3600");
+      # Without a probe devenv shows "starting" forever after the worker restarted itself (queue:restart, --max-time).
+      ready.exec = workerRunning "queue:work --queue=fetch,notifications,fulltext,default";
       after = [ "news:db-roles" ];
       restart = { on = "always"; max = null; };
       shutdown.grace = 30;
@@ -164,6 +178,7 @@ in
     # Starts the feed fetches (routes/console.php); without it no feed updates.
     scheduler = {
       exec = afterMigrations (capped "512M" "50%" "php artisan schedule:work");
+      ready.exec = workerRunning "schedule:work";
       after = [ "news:db-roles" ];
       restart = { on = "always"; max = null; };
     };
