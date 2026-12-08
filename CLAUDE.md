@@ -14,7 +14,7 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 ## Konventionen
 
 - UI-Texte nur auf Deutsch, immer über `__()` bzw. `lang/de.json`.
-- Entwicklung mit devenv (`devenv.nix`, `devenv.yaml`, `.envrc`; devenv ≥ 2.3, direnv + nix-direnv, einmal `direnv allow`), kein Sail/Docker. PHP 8.4 (wie Produktion und CI), Node 22, pnpm, Composer, PostgreSQL 18 kommen aus devenv. Befehle in der direnv-Shell direkt: `php artisan …`, `composer …`, `pnpm …`; anderswo `direnv exec . <befehl>`. Claude Code bekommt die Umgebung über einen SessionStart-Hook (`.claude/settings.json`, gitignored).
+- Entwicklung mit devenv (`devenv.nix`, `devenv.yaml`, `.envrc`; devenv ≥ 2.3, direnv + nix-direnv, einmal `direnv allow`), kein Sail/Docker. PHP 8.5 und Node 24 (wie Produktion, CI und the-tutor auf demselben VPS), pnpm, Composer, PostgreSQL 18 kommen aus devenv. Befehle in der direnv-Shell direkt: `php artisan …`, `composer …`, `pnpm …`; anderswo `direnv exec . <befehl>`. Claude Code bekommt die Umgebung über einen SessionStart-Hook (`.claude/settings.json`, gitignored).
 - `.env` liest nur Laravel: devenv exportiert keine `DB_*`, `APP_*`, `MAIL_*` (sonst schlüge eine echte Umgebungsvariable das `DB_DATABASE=testing` aus `phpunit.xml`, und `RefreshDatabase` leerte `the_news`).
 - Paketmanager fürs Frontend ist pnpm.
 - Vor dem Commit: `composer test` (Pint, PHPStan, Pest, Vitest).
@@ -52,7 +52,7 @@ Privater, selbst gehosteter RSS-Reader nach dem Vorbild von Inoreader. Ein Nutze
 
 ## Foundational Context
 
-This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
+This application is a Laravel application running on PHP 8.5. Always use the APIs that match the installed major version of each package — do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
 - PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
@@ -60,7 +60,7 @@ Before relying on a package's API, confirm its installed version:
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain — don't wait until you're stuck.
 
 ## Conventions
 
@@ -230,7 +230,6 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 - Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
 - Rerun a test after each change to it.
 - Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
-- After the feature tests pass, ask the user to run the complete suite with `php artisan test --compact`.
 
 === inertia-vue/core rules ===
 

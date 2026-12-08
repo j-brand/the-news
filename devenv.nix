@@ -20,9 +20,9 @@ let
   mailSmtpPort = 1027;
   mailUiPort = 8027;
 
-  # PHP 8.4 as in production (docs/deployment.md) and CI. nixpkgs' default extension set has everything
-  # composer.lock asks for (bcmath, intl, pdo_pgsql, zip, dom, curl …).
-  php = pkgs.php84.buildEnv {
+  # PHP 8.5 as in production (docs/deployment.md, same VPS as the-tutor) and CI. nixpkgs' default extension
+  # set has everything composer.lock asks for (bcmath, intl, pdo_pgsql, zip, dom, curl …).
+  php = pkgs.php85.buildEnv {
     extensions = { enabled, all }: enabled;
     # Without a php.ini nix PHP has memory_limit 128M (PHPStan needs more) and 2M uploads (OPML imports).
     extraConfig = ''
@@ -59,7 +59,7 @@ in
 
   languages.javascript = {
     enable = true;
-    package = pkgs.nodejs_22; # as CI; vite-plus needs ^22.18
+    package = pkgs.nodejs_24; # as CI and the production build; vite-plus needs ^22.18, ^24.11 or >= 26
     pnpm.enable = true;
   };
 

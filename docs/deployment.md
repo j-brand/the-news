@@ -1,25 +1,45 @@
 # Deployment (VPS ohne Docker)
 
-Zielsystem: kleiner VPS (z. B. netcup VPS nano, 2 vCore, 2 GB RAM), auf dem bereits eine andere
-Anwendung samt PostgreSQL läuft. the-news soll daneben mit möglichst wenig RAM auskommen.
+Zielsystem: netcup VPS nano G11s (2 vCore, 2 GB RAM, kein Swap ab Werk), auf dem bereits The Tutor
+(`the-tutor`) mit nginx, PHP-FPM 8.5 und PostgreSQL 18 läuft. the-news nutzt dieselben Versionen
+(PHP 8.5, PostgreSQL 18, Node 24 für den Build) und soll daneben mit möglichst wenig RAM auskommen.
 
 ## Laufzeit-Komponenten
 
 | Komponente                                    | Zweck                                     | RAM (Richtwert)                                      |
 | --------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
 | nginx                                         | HTTPS, statische Dateien, PHP-FPM         | ~10 MB (oft schon vorhanden)                         |
-| PHP-FPM 8.4, Pool `the-news`, `pm = ondemand` | Web-Requests                              | 0 MB im Leerlauf, ~40–60 MB pro aktivem Kind         |
+| PHP-FPM 8.5, Pool `the-news`, `pm = ondemand` | Web-Requests                              | 0 MB im Leerlauf, ~40–60 MB pro aktivem Kind         |
 | `queue:work` (systemd)                        | Feed-Abrufe, Volltext, Benachrichtigungen | ~60–80 MB                                            |
 | Cron `schedule:run` (jede Minute)             | stößt fällige Abrufe an                   | kurzlebig, ~0 MB im Leerlauf                         |
 | PostgreSQL (bestehende Instanz)               | Daten, Suche, Queue, Cache                | kein zusätzlicher Server, nur eine weitere Datenbank |
 
 Kein Redis, kein Horizon, kein Node-Prozess zur Laufzeit (Assets werden gebaut ausgeliefert).
 
+## Speicher neben The Tutor
+
+The Tutor belegt mit zwei Queue-Workern (`tutor-queue`, `tutor-queue-ai`), PHP-FPM und PostgreSQL den
+größeren Teil der 2 GB; sein wöchentlicher Sync (montags 04:00 UTC) braucht bis zu 1 GB zusätzlich. Ohne
+Swap kann dann der OOM-Killer zuschlagen. Deshalb einmalig eine Swap-Datei anlegen (als Puffer, nicht
+als Dauerzustand):
+
+```
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+echo 'vm.swappiness = 10' | sudo tee /etc/sysctl.d/90-swappiness.conf && sudo sysctl --system
+```
+
+Die nächtlichen Jobs von the-news liegen vor 03:00 UTC (siehe [Scheduler](#scheduler)), damit sie
+nicht mit Sicherung, Aufräumen und Sync von The Tutor (03:30–04:00 UTC) zusammenfallen.
+
 ## PHP
 
-Benötigte Erweiterungen: `pdo_pgsql`, `intl`, `mbstring`, `dom`/`xml`, `curl`, `gd`, `bcmath`, `zip`.
+PHP 8.5 wie The Tutor: dieselbe Installation (`php8.5-fpm` und CLI), nur ein eigener Pool.
+Benötigte Erweiterungen: `pdo_pgsql`, `intl`, `mbstring`, `dom`/`xml`, `curl`, `gd`, `bcmath`, `zip`
+(The Tutor braucht dieselben, sie sind also schon da; für `queue:work` außerdem `pcntl` und `posix`).
 
-Eigener FPM-Pool `/etc/php/8.4/fpm/pool.d/the-news.conf` (nicht den Pool der anderen App teilen):
+Eigener FPM-Pool `/etc/php/8.5/fpm/pool.d/the-news.conf` (nicht den Pool von The Tutor teilen):
 
 ```ini
 [the-news]
@@ -37,7 +57,8 @@ pm.max_requests = 300
 php_admin_value[memory_limit] = 128M
 ```
 
-OPcache aktiv lassen (`opcache.memory_consumption=64` reicht für beide Apps meist aus).
+OPcache ist ab PHP 8.5 fest eingebaut; `opcache.memory_consumption=64` reicht für beide Apps meist aus.
+Nach Änderungen am Pool: `sudo systemctl reload php8.5-fpm`.
 
 ## PostgreSQL (bestehende Instanz mitbenutzen)
 
@@ -89,8 +110,10 @@ Crontab des Benutzers `the-news`:
 * * * * * cd /var/www/the-news && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Der Scheduler startet: `feeds:dispatch-due` (minütlich), `entries:purge` (03:30), `maintenance:prune`
-(03:45) und `queue:prune-failed` (täglich, behält eine Woche).
+Der Scheduler startet (alle Zeiten UTC, wie Server und The Tutor): `feeds:dispatch-due` (minütlich),
+`entries:purge` (02:30), `maintenance:prune` (02:45), `websub:renew` (02:50) und `queue:prune-failed`
+(täglich 00:00, behält eine Woche). The Tutor belegt 03:30–04:00 (Sicherung, Aufräumen, Sync montags 04:00);
+neue nächtliche Jobs deshalb nicht in dieses Fenster legen.
 
 ## Backup
 
@@ -98,7 +121,7 @@ Täglicher Dump der Datenbank, 14 Tage aufbewahrt (Crontab des Benutzers `the-ne
 dem Passwort, Rechte 600):
 
 ```
-15 3 * * * pg_dump -Fc -h 127.0.0.1 -U the_news the_news > ~/backups/the-news-$(date +\%F).dump && find ~/backups -name 'the-news-*.dump' -mtime +14 -delete
+15 2 * * * pg_dump -Fc -h 127.0.0.1 -U the_news the_news > ~/backups/the-news-$(date +\%F).dump && find ~/backups -name 'the-news-*.dump' -mtime +14 -delete
 ```
 
 Wiederherstellen: `pg_restore -c -d the_news ~/backups/the-news-YYYY-MM-DD.dump`. Die VAPID-Schlüssel
@@ -140,7 +163,13 @@ Benachrichtigungen neu aktivieren.
 
 ## nginx
 
-Server-Block `/etc/nginx/sites-available/the-news` (Zertifikat z. B. per certbot):
+Server-Block `/etc/nginx/sites-available/the-news`, neben dem von The Tutor:
+
+- **Kein `default_server`:** The Tutor fängt unbekannte Hosts und IP-Aufrufe mit seiner eigenen Regel ab;
+  ein `default_server` hier würde sie aushebeln.
+- **Zertifikat** wie bei The Tutor per certbot im Webroot-Verfahren (`/var/www/letsencrypt`): zuerst nur den
+  Port-80-Block ausliefern, Zertifikat holen, dann den 443-Block aktivieren.
+- Neuere nginx-Versionen wollen statt `http2` am `listen` die Direktive `http2 on;` im `server`-Block.
 
 ```nginx
 server {
@@ -182,7 +211,14 @@ server {
 server {
     listen 80;
     server_name news.example.de;
-    return 301 https://$host$request_uri;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 ```
 
@@ -207,7 +243,8 @@ php artisan queue:restart
 ```
 
 Tipp für 2 GB RAM: Den Frontend-Build lieber lokal (oder in CI) machen und nur `public/build`
-übertragen; `pnpm install` + Vite braucht kurzzeitig mehrere hundert MB.
+übertragen; `pnpm install` + Vite braucht kurzzeitig mehrere hundert MB. Auf dem Server baut Node 24
+(wie bei The Tutor); `pnpm` kommt per `corepack enable` oder `npm install --global pnpm@12`.
 
 ## Noch offen
 
