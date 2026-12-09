@@ -1,5 +1,9 @@
 # Deployment (VPS ohne Docker)
 
+Für den Produktionsserver, der per Ansible eingerichtet wird, ist
+[ansible-uebergabe.md](ansible-uebergabe.md) maßgeblich (Release-Verzeichnisse wie bei The Tutor).
+Dieses Dokument beschreibt dieselben Anforderungen für eine Einrichtung von Hand.
+
 Zielsystem: netcup VPS nano G11s (2 vCore, 2 GB RAM, kein Swap ab Werk), auf dem bereits The Tutor
 (`the-tutor`) mit nginx, PHP-FPM 8.5 und PostgreSQL 18 läuft. the-news nutzt dieselben Versionen
 (PHP 8.5, PostgreSQL 18, Node 24 für den Build) und soll daneben mit möglichst wenig RAM auskommen.
@@ -55,6 +59,9 @@ pm.process_idle_timeout = 30s
 pm.max_requests = 300
 
 php_admin_value[memory_limit] = 128M
+; Archiv-Import in der Verwaltung bis 12 MB
+php_admin_value[upload_max_filesize] = 16M
+php_admin_value[post_max_size] = 16M
 ```
 
 OPcache ist ab PHP 8.5 fest eingebaut; `opcache.memory_consumption=64` reicht für beide Apps meist aus.
@@ -224,7 +231,7 @@ server {
 
     index index.php;
     charset utf-8;
-    client_max_body_size 10m;   # OPML-Upload
+    client_max_body_size 16m;   # Archiv-Import bis 12 MB
 
     # Gebaute Assets haben Hashes im Namen und dürfen ewig gecacht werden.
     location /build/ {
