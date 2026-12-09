@@ -22,6 +22,8 @@ Deploy-Key), Branch `main`. Details zur App: [deployment.md](deployment.md).
 - **systemd** `the-news-queue`: `php artisan queue:work --queue=fetch,notifications,fulltext,default
   --sleep=3 --max-time=3600 --memory=128`, `MemoryMax=192M`, `Restart=always`, `TimeoutStopSec=960`
   (der Worker beendet auf SIGTERM erst den laufenden Job; längster Job ist der Archiv-Import mit 900 s).
+  Die Claude-Jobs (`default`) laufen bis 240 s; das Anthropic-SDK belegt im Worker nach dem ersten Aufruf
+  rund 11 MB zusätzlich (bis zum stündlichen Neustart), unter `--memory=128` bleibt genug Luft.
 - **Cron** (`/etc/cron.d/the-news`): `schedule:run` jede Minute; `pg_dump` 02:15 nach
   `/var/backups/the-news`, 14 Tage, mit ins Offsite-Backup.
 - **nginx:** eigener Server-Block, kein `default_server`, HSTS, `client_max_body_size 16m`,
@@ -40,11 +42,11 @@ Nicht parallel zu einem Tutor-Deploy und nicht montags 04:00.
 
 - Einmalig lokal erzeugen, **nie ändern:** `APP_KEY` (`key:generate --show`), VAPID
   (`webpush:vapid --show`).
-- Produktion: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://<domain>`,
+- Produktion: `APP_NAME="The News"`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://<domain>`,
   `TRUSTED_PROXIES=` (leer), `LOG_STACK=daily`, `LOG_LEVEL=warning`, `QUEUE_CONNECTION=database`,
   `CACHE_STORE=database`, `SESSION_DRIVER=file`, `SESSION_ENCRYPT=true`, `SESSION_SECURE_COOKIE=true`.
 - Mail über SMTP (smtps/465, gern das Postfach des Tutors). Optional `TELEGRAM_BOT_TOKEN`,
-  `YOUTUBE_API_KEY`. `THENEWS_ALLOW_PRIVATE_HOSTS` nie setzen.
+  `YOUTUBE_API_KEY`, `ANTHROPIC_API_KEY` (Claude; Secret, gehört in den Vault). `THENEWS_ALLOW_PRIVATE_HOSTS` nie setzen.
 
 ## Zeitfenster (UTC)
 

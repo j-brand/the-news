@@ -1,0 +1,123 @@
+<script setup lang="ts">
+import { ArrowLeft, Newspaper, X } from '@lucide/vue';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { Button } from '@/components/ui/button';
+import DigestSources from '../components/DigestSources.vue';
+import { formatLong } from '../lib/time';
+import { listRouteName } from '../router';
+import { useNavigationStore } from '../stores/navigation';
+import { useUiStore } from '../stores/ui';
+
+const route = useRoute();
+const router = useRouter();
+const navigation = useNavigationStore();
+const ui = useUiStore();
+
+const digest = computed(() => {
+    const id = Number(route.params.digestId);
+
+    return navigation.folders
+        .map((folder) => navigation.digestForFolder(folder.id))
+        .find((candidate) => candidate?.id === id);
+});
+const folderName = computed(() =>
+    digest.value ? navigation.folderName(digest.value.folder_id) : undefined,
+);
+
+function close(): void {
+    if (window.history.state?.back) {
+        router.back();
+
+        return;
+    }
+
+    const { digestId: _digestId, ...params } = route.params;
+    void router.replace({
+        name: listRouteName(route),
+        params,
+        query: route.query,
+    });
+}
+
+function done(): void {
+    if (digest.value) {
+        ui.dismissDigest(digest.value.id);
+    }
+
+    close();
+}
+</script>
+
+<template>
+    <div class="flex h-full min-h-0 flex-col">
+        <header
+            class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2"
+        >
+            <Button
+                variant="ghost"
+                size="icon"
+                class="lg:hidden"
+                :aria-label="$t('Back')"
+                @click="close"
+            >
+                <ArrowLeft />
+            </Button>
+            <div class="flex-1" />
+            <Button v-if="digest" variant="ghost" size="sm" @click="done">
+                {{ $t('Done') }}
+            </Button>
+            <Button
+                variant="ghost"
+                size="icon"
+                class="hidden lg:inline-flex"
+                :aria-label="$t('Close')"
+                @click="close"
+            >
+                <X />
+            </Button>
+        </header>
+
+        <div
+            class="reader-article min-h-0 flex-1 overflow-y-auto"
+            :data-size="ui.reading.size"
+            :data-font="ui.reading.font"
+            :data-width="ui.reading.width"
+            :data-theme="ui.reading.theme"
+        >
+            <article
+                v-if="digest"
+                class="reader-measure mx-auto px-4 py-6 lg:px-8"
+            >
+                <div
+                    class="flex items-center gap-1.5 text-sm text-muted-foreground"
+                >
+                    <Newspaper class="size-4 text-primary" />
+                    {{ $t('Briefing') }}
+                    <template v-if="folderName"> · {{ folderName }}</template>
+                </div>
+                <h1 class="mt-1 text-2xl leading-tight font-bold">
+                    {{ formatLong(digest.created_at) }}
+                </h1>
+
+                <section
+                    v-for="(item, i) in digest.items"
+                    :key="i"
+                    class="mt-8"
+                >
+                    <h2 class="text-lg leading-snug font-semibold">
+                        {{ item.headline }}
+                    </h2>
+                    <p class="mt-2 leading-relaxed">{{ item.text }}</p>
+                    <DigestSources :item="item" />
+                </section>
+            </article>
+            <p
+                v-else
+                class="px-4 py-12 text-center text-sm text-muted-foreground"
+            >
+                {{ $t('This briefing is no longer available.') }}
+            </p>
+        </div>
+    </div>
+</template>

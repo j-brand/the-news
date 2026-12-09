@@ -1,0 +1,177 @@
+<?php
+
+use App\Jobs\GenerateDigestJob;
+use App\Models\AiUsage;
+use App\Models\Digest;
+use App\Models\Folder;
+use App\Models\Story;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Ai\AiException;
+use App\Services\Ai\AiResult;
+use App\Services\Ai\DigestGenerator;
+use App\Services\Ai\LanguageModel;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeLanguageModel;
+
+beforeEach(function () {
+    Queue::fake();
+    $this->model = new FakeLanguageModel;
+    $this->app->instance(LanguageModel::class, $this->model);
+    $this->user = User::factory()->create([
+        'timezone' => 'Europe/Berlin',
+        'settings' => ['ai' => ['interests' => 'Leipzig', 'digest_times' => ['07:00', '18:00']]],
+    ]);
+    $this->folder = Folder::factory()->for($this->user)->create(['name' => 'Nachrichten', 'digest_enabled' => true]);
+    $this->feed = Subscription::factory()->for($this->user)->create(['folder_id' => $this->folder->id, 'title_override' => 'Tagesblatt'])->feed;
+});
+
+function folderSavedAt(Folder $folder, string $time): Folder
+{
+    DB::table('folders')->where('id', $folder->id)->update(['updated_at' => Carbon::parse($time)]);
+
+    return $folder->refresh();
+}
+
+test('a briefing is due once one of the times has passed in the users time zone', function () {
+    $folder = folderSavedAt($this->folder, '2026-12-09 05:00:00');
+    $generator = app(DigestGenerator::class);
+
+    // 06:30 in Berlin: the last time (18:00 yesterday) was before turning it on.
+    $this->travelTo(Carbon::parse('2026-12-09 05:30:00'));
+    expect($generator->isDue($folder, $this->user))->toBeFalse();
+
+    // 07:05 in Berlin.
+    $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
+    expect($generator->isDue($folder, $this->user))->toBeTrue();
+
+    Digest::query()->create(['user_id' => $this->user->id, 'folder_id' => $folder->id, 'period_start' => now()->subDay(), 'period_end' => now(), 'items' => []]);
+    expect($generator->isDue($folder, $this->user))->toBeFalse();
+
+    $this->travelTo(Carbon::parse('2026-12-09 17:05:00'));
+    expect($generator->isDue($folder, $this->user))->toBeTrue();
+});
+
+test('a briefing covers the folders articles and keeps only ids that were sent', function () {
+    $story = Story::query()->create(['user_id' => $this->user->id, 'label' => 'Haushaltsstreit', 'last_entry_at' => now()]);
+    $a = deliver($this->user, $this->feed, ['title' => 'Koalition einigt sich'], ['story_id' => $story->id, 'relevance' => 3, 'ai_summary' => 'Einigung in der Nacht.']);
+    $b = deliver($this->user, $this->feed, ['title' => 'Haushalt steht'], ['story_id' => $story->id, 'relevance' => 2]);
+    deliver($this->user, $this->feed, ['title' => 'Versteckt'], ['is_hidden' => true]);
+    deliver($this->user, $this->feed, ['title' => 'Von vorgestern'], ['created_at' => now()->subDays(3)]);
+    deliver($this->user, Subscription::factory()->for($this->user)->create()->feed, ['title' => 'Anderer Ordner']);
+    $foreign = deliver(User::factory()->create(), $this->feed, ['title' => 'Fremd']);
+    $this->model->answer(['items' => [
+        ['headline' => 'Haushalt geeinigt', 'text' => 'Die Koalition hat sich geeinigt.', 'entry_ids' => [$a->entry_id, $b->entry_id, $foreign->entry_id, 999999]],
+        ['headline' => '  ', 'text' => 'Ohne Überschrift', 'entry_ids' => []],
+    ]]);
+
+    $digest = app(DigestGenerator::class)->generate($this->folder, $this->user);
+
+    $prompt = $this->model->calls[0]['prompt'];
+    expect($digest->items)->toBe([
+        ['headline' => 'Haushalt geeinigt', 'text' => 'Die Koalition hat sich geeinigt.', 'entry_ids' => [$a->entry_id, $b->entry_id]],
+    ])
+        ->and($digest->model)->toBe('claude-opus-5-5')
+        ->and($this->model->calls[0]['effort'])->toBe('medium')
+        ->and($prompt)->toContain('<story label="Haushaltsstreit">')
+        ->and($prompt)->toContain('Einigung in der Nacht.')
+        ->and($prompt)->toContain('feed="Tagesblatt"')
+        ->and($prompt)->not->toContain('Versteckt')
+        ->and($prompt)->not->toContain('Von vorgestern')
+        ->and($prompt)->not->toContain('Anderer Ordner')
+        ->and($prompt)->not->toContain('Fremd')
+        ->and(AiUsage::query()->sole()->kind)->toBe('digest');
+});
+
+test('the next briefing starts where the last one ended', function () {
+    Digest::query()->create(['user_id' => $this->user->id, 'folder_id' => $this->folder->id, 'period_start' => now()->subDay(), 'period_end' => now()->subHours(2), 'items' => []]);
+    deliver($this->user, $this->feed, ['title' => 'Schon berichtet'], ['created_at' => now()->subHours(3)]);
+    deliver($this->user, $this->feed, ['title' => 'Neu seitdem'], ['created_at' => now()->subHour()]);
+    $this->model->answer(['items' => []]);
+
+    app(DigestGenerator::class)->generate($this->folder, $this->user);
+
+    expect($this->model->calls[0]['prompt'])->toContain('Neu seitdem')
+        ->and($this->model->calls[0]['prompt'])->not->toContain('Schon berichtet');
+});
+
+test('a slot without new articles is recorded without asking Claude', function () {
+    $digest = app(DigestGenerator::class)->generate($this->folder, $this->user);
+
+    expect($digest->items)->toBe([])
+        ->and($this->model->calls)->toBe([])
+        ->and(AiUsage::query()->count())->toBe(0);
+});
+
+test('nothing is written when the budget is used up or the call fails', function () {
+    deliver($this->user, $this->feed, ['title' => 'Etwas']);
+    $generator = app(DigestGenerator::class);
+
+    $usage = AiUsage::query()->create(['user_id' => $this->user->id, 'kind' => 'enrich', 'model' => 'claude-opus-5-5', 'input_tokens' => 1, 'output_tokens' => 1, 'cost_usd' => '25']);
+    expect($generator->generate($this->folder, $this->user))->toBeNull()
+        ->and($this->model->calls)->toBe([]);
+
+    $usage->delete();
+    $this->model->answer(new AiException('overloaded'));
+    expect($generator->generate($this->folder, $this->user))->toBeNull()
+        ->and(Digest::query()->count())->toBe(0);
+});
+
+test('an unusable answer is paid for and closes the slot', function () {
+    $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
+    $folder = folderSavedAt($this->folder, '2026-12-08 12:00:00');
+    deliver($this->user, $this->feed, ['title' => 'Etwas']);
+    $this->model->answer(new AiException('Claude stopped with refusal.', spent: new AiResult([], 'claude-opus-5-5', inputTokens: 1000, outputTokens: 10)));
+    $generator = app(DigestGenerator::class);
+
+    expect($generator->generate($folder, $this->user))->toBeNull()
+        ->and(AiUsage::query()->sole()->kind)->toBe('digest')
+        ->and(Digest::query()->sole()->items)->toBe([])
+        ->and($generator->isDue($folder, $this->user))->toBeFalse();
+});
+
+test('the scheduler queues due folders only', function () {
+    $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
+    folderSavedAt($this->folder, '2026-12-08 12:00:00');
+    // Turned on after 07:00 Berlin time, and turned off.
+    folderSavedAt(Folder::factory()->for($this->user)->create(['digest_enabled' => true]), '2026-12-09 06:01:00');
+    folderSavedAt(Folder::factory()->for($this->user)->create(['digest_enabled' => false]), '2026-12-08 12:00:00');
+
+    $this->artisan('ai:digest')->assertSuccessful();
+
+    Queue::assertPushed(GenerateDigestJob::class, 1);
+    Queue::assertPushed(GenerateDigestJob::class, fn (GenerateDigestJob $job) => $job->folderId === $this->folder->id);
+});
+
+test('the reader gets the newest briefing with content per folder', function () {
+    $off = Folder::factory()->for($this->user)->create(['digest_enabled' => false]);
+    $source = deliver($this->user, $this->feed, ['title' => 'Quelle']);
+    $foreign = deliver(User::factory()->create(), $this->feed, ['title' => 'Fremd']);
+    $item = ['headline' => 'Lage', 'text' => 'Text.', 'entry_ids' => [$source->entry_id, $foreign->entry_id]];
+    $make = fn (Folder $folder, array $items, string $ago) => Digest::query()->forceCreate([
+        'user_id' => $this->user->id, 'folder_id' => $folder->id, 'period_start' => now()->subDay(),
+        'period_end' => now(), 'items' => $items, 'created_at' => now()->sub($ago),
+    ]);
+    $make($this->folder, [$item], '30 hours');
+    $older = $make($this->folder, [$item], '10 hours');
+    $make($this->folder, [], '1 hour');
+    $make($off, [$item], '1 hour');
+    Digest::query()->forceCreate([
+        'user_id' => User::factory()->create()->id, 'folder_id' => Folder::factory()->create()->id,
+        'period_start' => now(), 'period_end' => now(), 'items' => [$item],
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson(route('api.v1.bootstrap'))
+        ->assertOk()
+        ->assertJsonCount(1, 'digests')
+        ->assertJsonPath('digests.0.id', $older->id)
+        ->assertJsonPath('digests.0.folder_id', $this->folder->id)
+        ->assertJsonPath('digests.0.items.0.headline', 'Lage')
+        // Sources with feed and title, only the user's own.
+        ->assertJsonPath('digests.0.items.0.sources', [
+            ['entry_id' => $source->entry_id, 'feed_id' => $this->feed->id, 'title' => 'Quelle'],
+        ]);
+});

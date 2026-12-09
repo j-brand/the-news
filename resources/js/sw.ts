@@ -218,7 +218,7 @@ self.addEventListener('push', (event: PushEvent) => {
     const payload = (event.data?.json() ?? {}) as PushPayload;
 
     event.waitUntil(
-        self.registration.showNotification(payload.title ?? 'the-news', {
+        self.registration.showNotification(payload.title ?? 'The News', {
             body: payload.body,
             icon: payload.icon,
             badge: payload.badge,

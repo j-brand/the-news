@@ -2,13 +2,18 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\TestNotification;
+use App\Services\Ai\AiBudget;
+use App\Services\Ai\LanguageModel;
+use App\Support\ExpiryOptions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -29,8 +34,8 @@ use NotificationChannels\WebPush\PushSubscription;
 use Throwable;
 
 /**
- * Personal settings: retention, highlights, duplicate detection, feed
- * search, Telegram and Web Push devices.
+ * Personal settings: retention and expiry, highlights, duplicate detection, feed
+ * search, Claude, Telegram and Web Push devices.
  *
  * @property-read Schema $form
  */
@@ -61,10 +66,12 @@ class Settings extends Page implements HasTable
 
         $this->form->fill([
             'retention_days' => $user->settings['retention_days'] ?? null,
+            'expire_hours' => $user->settings['expire_hours'] ?? null,
             'highlights' => $user->settings['highlights'] ?? [],
             'duplicates' => $user->duplicateSettings(),
             'feed_search' => $user->feedSearchEnabled(),
             'telegram_chat_id' => $user->telegram_chat_id,
+            'ai' => [...$user->aiSettings(), 'digest_times' => implode(', ', $user->aiSettings()['digest_times'])],
         ]);
     }
 
@@ -83,6 +90,12 @@ class Settings extends Page implements HasTable
                             ->maxValue(3650)
                             ->placeholder((string) config('thenews.entries.retention_days'))
                             ->helperText(__('Can be overridden per feed. Empty uses the default.')),
+                        Select::make('expire_hours')
+                            ->label(__('Unread articles expire after'))
+                            ->placeholder(__('Never'))
+                            ->options(ExpiryOptions::durations())
+                            ->in(ExpiryOptions::HOURS)
+                            ->helperText(__('Expired articles are marked as read. Can be overridden per folder and feed.')),
                     ]),
                 Section::make(__('Highlights'))
                     ->description(__('Words that are marked in articles and list titles.'))
@@ -141,6 +154,8 @@ class Settings extends Page implements HasTable
                             ->label(__('Search for feeds by keyword'))
                             ->helperText(__('Search terms are sent to Feedly (cloud.feedly.com). Addresses are always resolved by this server alone.')),
                     ]),
+                $this->interestsSection(),
+                $this->aiSection(),
                 Section::make(__('Telegram'))
                     ->description(__('Create a bot with @BotFather, put its token into TELEGRAM_BOT_TOKEN, send it a message and enter your chat id here.'))
                     ->schema([
@@ -156,6 +171,89 @@ class Settings extends Page implements HasTable
                             ->action(fn () => $this->sendTelegramTest()),
                     ]),
             ]);
+    }
+
+    private function interestsSection(): Section
+    {
+        return Section::make(__('Your interests'))
+            ->description(__('Claude rates new articles from 0 (not interesting) to 3 (important) against this text and uses it for the digests. Write freely, a list from most to least important works well. Changes apply to articles arriving from now on.'))
+            ->schema([
+                Textarea::make('ai.interests')
+                    ->hiddenLabel()
+                    ->placeholder(__("Most important:\n- local news from Leipzig\n- federal politics\nAlso important:\n- data protection, Linux, science\nNot interested:\n- sports, celebrities, stock prices"))
+                    ->rows(12)
+                    ->autosize()
+                    ->maxLength(2000),
+            ])
+            ->disabled(fn (): bool => ! app(LanguageModel::class)->available());
+    }
+
+    private function aiSection(): Section
+    {
+        $available = app(LanguageModel::class)->available();
+        $models = collect((array) config('thenews.ai.models'))
+            ->map(fn (array $model): string => __(':model (:input $ / :output $ per million tokens in / out)', [
+                'model' => $model['label'],
+                'input' => number_format($model['input'], 2, ',', '.'),
+                'output' => number_format($model['output'], 2, ',', '.'),
+            ]))
+            ->all();
+
+        return Section::make(__('AI (Claude)'))
+            ->description(fn (): string => $available
+                ? __('Recognises articles reporting the same news, rates them against your interests and writes digests, for folders where this is turned on. Titles and teasers of those folders and your interests are sent to Anthropic. Spent this month: :amount $', [
+                    'amount' => number_format(app(AiBudget::class)->spentThisMonth($this->user()), 2, ',', '.'),
+                ])
+                : __('Put a Claude API key into ANTHROPIC_API_KEY to use these features.'))
+            ->columns(2)
+            ->schema([
+                Select::make('ai.enrich_model')
+                    ->label(__('Model for rating and grouping'))
+                    ->options($models)
+                    ->selectablePlaceholder(false)
+                    ->required(),
+                Select::make('ai.digest_model')
+                    ->label(__('Model for digests'))
+                    ->options($models)
+                    ->selectablePlaceholder(false)
+                    ->required(),
+                TextInput::make('ai.budget_usd')
+                    ->label(__('Monthly budget (USD)'))
+                    ->helperText(__('No further requests once it is used up.'))
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(1000)
+                    ->required(),
+                TextInput::make('ai.digest_times')
+                    ->label(__('Digest times'))
+                    ->helperText(__('Comma-separated, in your time zone.'))
+                    ->placeholder('07:00, 18:00')
+                    ->regex('/^\s*([01]\d|2[0-3]):[0-5]\d\s*(,\s*([01]\d|2[0-3]):[0-5]\d\s*)*$/')
+                    ->maxLength(100),
+                Toggle::make('ai.merge_stories')
+                    ->label(__('Show the same news only once'))
+                    ->helperText(__('Further articles reporting the same news are treated like duplicates (see above).'))
+                    ->columnSpanFull(),
+                Repeater::make('ai.preferred_feeds')
+                    ->label(__('Preferred sources'))
+                    ->helperText(__('Which article stays when several report the same news: the topmost source wins, otherwise the first to arrive.'))
+                    ->simple(
+                        Select::make('feed_id')
+                            ->options(fn (): array => $this->user()->subscriptions()->with('feed')->get()
+                                ->mapWithKeys(fn (Subscription $subscription): array => [$subscription->feed_id => $subscription->displayTitle()])
+                                ->sort()
+                                ->all())
+                            ->searchable()
+                            ->distinct()
+                            ->required(),
+                    )
+                    ->addActionLabel(__('Add source'))
+                    ->reorderableWithButtons()
+                    ->defaultItems(0)
+                    ->maxItems(50)
+                    ->columnSpanFull(),
+            ])
+            ->disabled(! $available);
     }
 
     public function content(Schema $schema): Schema
@@ -183,12 +281,26 @@ class Settings extends Page implements HasTable
         $user->settings = [
             ...($user->settings ?? []),
             'retention_days' => filled($data['retention_days']) ? (int) $data['retention_days'] : null,
+            'expire_hours' => filled($data['expire_hours']) ? (int) $data['expire_hours'] : null,
             'highlights' => array_values(array_map(
                 fn (array $item) => ['term' => trim((string) $item['term']), 'color' => (string) $item['color']],
                 (array) ($data['highlights'] ?? []),
             )),
             'duplicates' => $data['duplicates'],
             'feed_search' => (bool) $data['feed_search'],
+            // Without an API key the section is disabled and not submitted.
+            'ai' => isset($data['ai']) ? [
+                'interests' => trim((string) ($data['ai']['interests'] ?? '')),
+                'enrich_model' => (string) $data['ai']['enrich_model'],
+                'digest_model' => (string) $data['ai']['digest_model'],
+                'budget_usd' => (float) $data['ai']['budget_usd'],
+                'digest_times' => array_values(array_unique(array_filter(array_map(
+                    trim(...),
+                    explode(',', (string) ($data['ai']['digest_times'] ?? '')),
+                )))),
+                'merge_stories' => (bool) ($data['ai']['merge_stories'] ?? true),
+                'preferred_feeds' => array_values(array_unique(array_map(intval(...), (array) ($data['ai']['preferred_feeds'] ?? [])))),
+            ] : ($user->settings['ai'] ?? null),
         ];
         $user->telegram_chat_id = filled($data['telegram_chat_id']) ? (string) $data['telegram_chat_id'] : null;
         $user->save();

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
 import type { EntryState } from '../api/types';
 import { enqueue } from '../sync/outbox';
-import { applyStates, prune } from './entries';
+import { applyStates, listLocal, prune } from './entries';
 import { db } from './schema';
 import type { StoredEntry } from './schema';
 
@@ -113,6 +113,34 @@ describe('applyStates', () => {
         expect((await db.entries.get(1))?.is_read).toBe(false);
     });
 
+    it('takes over a rating even while a change is queued', async () => {
+        await db.entries.put(stored(1));
+        await enqueue({
+            id: 'm',
+            client_ts: 'x',
+            type: 'entry.set',
+            entry_id: 1,
+            field: 'starred',
+            value: true,
+        });
+
+        await applyStates([
+            state(1, {
+                story_id: 4,
+                relevance: 2,
+                topic: 'Politik',
+                ai_summary: 'Kurz.',
+            }),
+        ]);
+
+        expect(await db.entries.get(1)).toMatchObject({
+            story_id: 4,
+            relevance: 2,
+            topic: 'Politik',
+            ai_summary: 'Kurz.',
+        });
+    });
+
     it('removes entries the server no longer wants on the device', async () => {
         await db.entries.put(stored(1));
 
@@ -146,5 +174,23 @@ describe('prune', () => {
                 (a, b) => a - b,
             ),
         ).toEqual([2, 3, 5]);
+    });
+});
+
+describe('listLocal', () => {
+    it('keeps important and unrated entries for "only important"', async () => {
+        await db.entries.bulkPut([
+            stored(1, { relevance: 3 }),
+            stored(2, { relevance: 1 }),
+            stored(3, { relevance: null }),
+        ]);
+
+        const rows = await listLocal(
+            { view: 'unread' },
+            { subscribedFeeds: new Set([1]), feedsOfFolder: () => new Set() },
+            { limit: 10, oldestFirst: true, minRelevance: 2 },
+        );
+
+        expect(rows.map((e) => e.id)).toEqual([1, 3]);
     });
 });

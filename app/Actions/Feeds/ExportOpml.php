@@ -20,7 +20,7 @@ class ExportOpml
         $opml->setAttribute('version', '2.0');
 
         $head = $opml->appendChild($dom->createElement('head'));
-        $head->appendChild($dom->createElement('title', 'the-news'));
+        $head->appendChild($dom->createElement('title', 'The News'));
         $head->appendChild($dom->createElement('dateCreated', now()->toRfc2822String()));
 
         $body = $opml->appendChild($dom->createElement('body'));

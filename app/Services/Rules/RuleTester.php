@@ -35,7 +35,7 @@ class RuleTester
             ->get()
             ->filter(fn (UserEntry $row) => $this->evaluator->matches(
                 $conditions,
-                EntryFacts::of($row->entry, $folders->get($row->feed_id)),
+                EntryFacts::of($row->entry, $folders->get($row->feed_id), $row),
             ))
             ->values();
     }

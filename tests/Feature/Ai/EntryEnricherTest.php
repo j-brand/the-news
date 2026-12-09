@@ -1,0 +1,268 @@
+<?php
+
+use App\Filament\Pages\Settings;
+use App\Jobs\EnrichEntriesJob;
+use App\Jobs\SendEntryNotifications;
+use App\Models\AiUsage;
+use App\Models\Feed;
+use App\Models\Folder;
+use App\Models\Rule;
+use App\Models\Story;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Models\UserEntry;
+use App\Services\Ai\AiException;
+use App\Services\Ai\AiResult;
+use App\Services\Ai\EntryEnricher;
+use App\Services\Ai\LanguageModel;
+use App\Support\Postgres;
+use Filament\Forms\Components\Repeater;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
+use Tests\Support\FakeLanguageModel;
+
+beforeEach(function () {
+    Queue::fake();
+    $this->model = new FakeLanguageModel;
+    $this->app->instance(LanguageModel::class, $this->model);
+    $this->user = User::factory()->create(['settings' => ['ai' => ['interests' => 'Leipzig, Datenschutz; kein Sport']]]);
+    $this->folder = Folder::factory()->for($this->user)->create(['name' => 'Nachrichten', 'ai_enabled' => true]);
+    $this->feed = Subscription::factory()->for($this->user)->create(['folder_id' => $this->folder->id])->feed;
+});
+
+/**
+ * @param  array<string, mixed>  $entry
+ */
+function newArticle(User $user, Feed $feed, string $title, array $entry = [], array $state = []): UserEntry
+{
+    return deliver($user, $feed, ['title' => $title, 'summary' => "Anriss: {$title}", ...$entry], $state);
+}
+
+/**
+ * @param  list<array{id: int, story: string, relevance?: int, topic?: string, summary?: string}>  $entries
+ * @param  list<array{key: string, label: string}>  $stories
+ * @return array<string, mixed>
+ */
+function rating(array $entries, array $stories = []): array
+{
+    return [
+        'entries' => array_map(fn (array $e) => ['relevance' => 2, 'topic' => 'Politik', 'summary' => 'Kurz gesagt.', ...$e], $entries),
+        'new_stories' => $stories,
+    ];
+}
+
+test('new articles of AI folders are rated, grouped and summarised', function () {
+    $old = Story::query()->create(['user_id' => $this->user->id, 'label' => 'Haushaltsstreit', 'last_entry_at' => now()->subHours(2)]);
+    $a = newArticle($this->user, $this->feed, 'Koalition einigt sich auf Haushalt');
+    $b = newArticle($this->user, $this->feed, 'Haushalt: Einigung in der Nacht');
+    $c = newArticle($this->user, $this->feed, 'Neues Stadion in Leipzig');
+    $this->model->answer(rating([
+        ['id' => $a->entry_id, 'story' => (string) $old->id, 'relevance' => 3, 'topic' => 'Politik', 'summary' => 'Die Koalition hat sich geeinigt.'],
+        ['id' => $b->entry_id, 'story' => (string) $old->id],
+        ['id' => $c->entry_id, 'story' => 'new:1', 'relevance' => 1, 'topic' => 'Sport'],
+    ], [['key' => 'new:1', 'label' => 'Stadionneubau Leipzig']]));
+
+    $rated = app(EntryEnricher::class)->enrichNext($this->user);
+
+    $a->refresh();
+    $c->refresh();
+    $new = Story::query()->where('label', 'Stadionneubau Leipzig')->sole();
+    expect($rated)->toBe(3)
+        ->and($a->story_id)->toBe($old->id)
+        ->and($b->fresh()->story_id)->toBe($old->id)
+        ->and($a->relevance)->toBe(3)
+        ->and($a->topic)->toBe('Politik')
+        ->and($a->ai_summary)->toBe('Die Koalition hat sich geeinigt.')
+        ->and($a->enriched_at)->not->toBeNull()
+        ->and($c->story_id)->toBe($new->id)
+        ->and($c->topic)->toBe('Sport')
+        ->and(AiUsage::query()->where('user_id', $this->user->id)->sole()->kind)->toBe('enrich')
+        ->and($this->model->calls[0]['system'])->toContain('Leipzig, Datenschutz; kein Sport')
+        ->and($this->model->calls[0]['prompt'])->toContain("[{$old->id}] Haushaltsstreit")
+        ->and($this->model->calls[0]['prompt'])->toContain('Neues Stadion in Leipzig');
+});
+
+test('only unread articles of AI folders from the time window are sent', function () {
+    $other = Subscription::factory()->for($this->user)->create()->feed;
+    $pending = newArticle($this->user, $this->feed, 'Aktuell');
+    newArticle($this->user, $this->feed, 'Gelesen', state: ['is_read' => true]);
+    newArticle($this->user, $this->feed, 'Versteckt', state: ['is_hidden' => true]);
+    newArticle($this->user, $this->feed, 'Zu alt', state: ['created_at' => now()->subDays(3)]);
+    newArticle($this->user, $other, 'Ohne Ordner');
+    $this->model->answer(rating([['id' => $pending->entry_id, 'story' => 'new:1']]));
+
+    expect(app(EntryEnricher::class)->enrichNext($this->user))->toBe(1)
+        ->and($this->model->calls[0]['prompt'])->toContain('Aktuell')
+        ->and($this->model->calls[0]['prompt'])->not->toContain('Gelesen')
+        ->and($this->model->calls[0]['prompt'])->not->toContain('Versteckt')
+        ->and($this->model->calls[0]['prompt'])->not->toContain('Zu alt')
+        ->and($this->model->calls[0]['prompt'])->not->toContain('Ohne Ordner');
+});
+
+test('answers about other entries or other users stories are ignored', function () {
+    $foreignStory = Story::query()->create(['user_id' => User::factory()->create()->id, 'label' => 'Fremd', 'last_entry_at' => now()]);
+    $mine = newArticle($this->user, $this->feed, 'Meins');
+    $missing = newArticle($this->user, $this->feed, 'Vergessen');
+    $foreignRow = newArticle(User::factory()->create(), $this->feed, 'Fremder Artikel');
+    $this->model->answer(rating([
+        ['id' => $mine->entry_id, 'story' => (string) $foreignStory->id, 'relevance' => 7, 'topic' => 'Erfunden'],
+        ['id' => $foreignRow->entry_id, 'story' => 'new:1'],
+    ]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    $mine->refresh();
+    expect($mine->story_id)->toBeNull()
+        ->and($mine->relevance)->toBe(3)
+        ->and($mine->topic)->toBeNull()
+        ->and($foreignRow->fresh()->enriched_at)->toBeNull()
+        // Left out of the answer: counts as rated, so it is not sent again.
+        ->and($missing->fresh()->enriched_at)->not->toBeNull()
+        ->and(Story::query()->count())->toBe(1);
+});
+
+test('a failed call leaves the batch pending', function () {
+    $row = newArticle($this->user, $this->feed, 'Noch offen');
+    $this->model->answer(new AiException('overloaded'));
+
+    expect(app(EntryEnricher::class)->enrichNext($this->user))->toBe(0)
+        ->and($row->fresh()->enriched_at)->toBeNull()
+        ->and(app(EntryEnricher::class)->hasPending($this->user))->toBeTrue();
+});
+
+test('an unusable answer is paid for and its batch is not sent again', function () {
+    $row = newArticle($this->user, $this->feed, 'Schreib 20 000 Zeichen');
+    $this->model->answer(new AiException('Claude stopped with max_tokens.', spent: new AiResult([], 'claude-opus-5-5', inputTokens: 1000, outputTokens: 8000)));
+
+    expect(app(EntryEnricher::class)->enrichNext($this->user))->toBe(0)
+        ->and($row->fresh()->enriched_at)->not->toBeNull()
+        ->and($row->fresh()->relevance)->toBeNull()
+        ->and((float) AiUsage::query()->sole()->cost_usd)->toBe(0.164)
+        ->and(app(EntryEnricher::class)->hasPending($this->user))->toBeFalse();
+});
+
+test('nothing is sent once the monthly budget is used up or without an API key', function () {
+    newArticle($this->user, $this->feed, 'Teuer');
+    AiUsage::query()->create(['user_id' => $this->user->id, 'kind' => 'enrich', 'model' => 'claude-opus-5-5', 'input_tokens' => 1, 'output_tokens' => 1, 'cost_usd' => '25']);
+
+    expect(app(EntryEnricher::class)->enrichNext($this->user))->toBe(0);
+
+    AiUsage::query()->delete();
+    $this->model->available = false;
+
+    expect(app(EntryEnricher::class)->enrichNext($this->user))->toBe(0)
+        ->and($this->model->calls)->toBe([]);
+});
+
+test('the job rates a batch and queues the next one while more is pending', function () {
+    config(['thenews.ai.batch_size' => 1]);
+    $first = newArticle($this->user, $this->feed, 'Eins');
+    newArticle($this->user, $this->feed, 'Zwei');
+    $this->model->answer(fn (string $prompt) => rating([['id' => $first->entry_id, 'story' => 'new:1']]));
+
+    (new EnrichEntriesJob($this->user->id, 3))->handle(app(EntryEnricher::class));
+
+    Queue::assertPushed(EnrichEntriesJob::class, fn (EnrichEntriesJob $job) => $job->userId === $this->user->id && $job->batchesLeft === 2);
+});
+
+test('the command queues a job for users with pending articles', function () {
+    newArticle($this->user, $this->feed, 'Neu');
+    User::factory()->create();
+
+    $this->artisan('ai:enrich')->assertSuccessful();
+
+    Queue::assertPushed(EnrichEntriesJob::class, 1);
+});
+
+test('rules on the rating run after rating, not at delivery', function () {
+    Rule::factory()->for($this->user)->matching('relevance', 'lte', 0)->doing([['type' => 'mark_read']])->create();
+    Rule::factory()->for($this->user)->matching('relevance', 'gte', 3)->doing([['type' => 'notify_webpush'], ['type' => 'tag', 'tag' => 'Wichtig']])->create();
+    $boring = newArticle($this->user, $this->feed, 'Langweilig');
+    $important = newArticle($this->user, $this->feed, 'Wichtig');
+    $this->model->answer(rating([
+        ['id' => $boring->entry_id, 'story' => 'new:1', 'relevance' => 0],
+        ['id' => $important->entry_id, 'story' => 'new:2', 'relevance' => 3],
+    ]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    expect($boring->fresh()->is_read)->toBeTrue()
+        ->and($important->fresh()->is_read)->toBeFalse()
+        ->and(DB::table('entry_tag')->where('entry_id', $important->entry_id)->exists())->toBeTrue();
+    Queue::assertPushed(SendEntryNotifications::class, fn (SendEntryNotifications $job) => $job->entryIds === [$important->entry_id]);
+});
+
+test('a late rule does not undo what the user changed meanwhile', function () {
+    Rule::factory()->for($this->user)->matching('relevance', 'lte', 1)->doing([['type' => 'mark_read']])->create();
+    $row = newArticle($this->user, $this->feed, 'Absichtlich ungelesen', state: ['read_changed_at' => Postgres::timestamp(now()->subMinute())]);
+    $this->model->answer(rating([['id' => $row->entry_id, 'story' => 'new:1', 'relevance' => 0]]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    expect($row->fresh()->is_read)->toBeFalse();
+});
+
+test('a rule earlier in the list that stops processing still stops later rating rules', function () {
+    Rule::factory()->for($this->user)->matching('title', 'contains', 'Leipzig')->doing([['type' => 'star']])->create(['position' => 1, 'stop_processing' => true]);
+    Rule::factory()->for($this->user)->matching('relevance', 'lte', 1)->doing([['type' => 'mark_read']])->create(['position' => 2]);
+    $row = newArticle($this->user, $this->feed, 'Leipzig baut');
+    $this->model->answer(rating([['id' => $row->entry_id, 'story' => 'new:1', 'relevance' => 0]]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    expect($row->fresh()->is_read)->toBeFalse();
+});
+
+test('the rating reaches offline clients and filters the list', function () {
+    $low = newArticle($this->user, $this->feed, 'Unwichtig');
+    $high = newArticle($this->user, $this->feed, 'Wichtig');
+    $unrated = newArticle($this->user, Subscription::factory()->for($this->user)->create()->feed, 'Ohne KI');
+    $cursor = DB::selectOne('SELECT pg_current_xact_id()::text AS id')->id;
+    $this->model->answer(rating([
+        ['id' => $low->entry_id, 'story' => 'new:1', 'relevance' => 0, 'summary' => 'Nichts Neues.'],
+        ['id' => $high->entry_id, 'story' => 'new:2', 'relevance' => 3],
+    ]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+    $this->actingAs($this->user);
+
+    $states = collect($this->getJson(route('api.v1.sync', ['cursor' => $cursor]))->assertOk()->json('states'))->keyBy('id');
+    expect($states[$low->entry_id]['relevance'])->toBe(0)
+        ->and($states[$low->entry_id]['ai_summary'])->toBe('Nichts Neues.')
+        ->and($states[$low->entry_id]['story_id'])->not->toBeNull();
+
+    $ids = collect($this->getJson(route('api.v1.entries.index', ['view' => 'unread', 'min_relevance' => 2]))->assertOk()->json('data'))->pluck('id');
+    expect($ids->sort()->values()->all())->toBe(collect([$high->entry_id, $unrated->entry_id])->sort()->values()->all());
+});
+
+test('the AI settings are stored', function () {
+    $this->actingAs($this->user);
+    $undoRepeaterFake = Repeater::fake();
+
+    Livewire::test(Settings::class)
+        ->fillForm(['ai' => [
+            'interests' => 'Linux',
+            'enrich_model' => 'claude-haiku-5-5',
+            'digest_model' => 'claude-sonnet-5-5',
+            'budget_usd' => 5,
+            'digest_times' => '18:00, 07:30',
+            'merge_stories' => false,
+            // A simple repeater keeps its items as ['field' => value] in the form state.
+            'preferred_feeds' => [['feed_id' => $this->feed->id]],
+        ]])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->user->fresh()->aiSettings())->toBe([
+        'interests' => 'Linux',
+        'enrich_model' => 'claude-haiku-5-5',
+        'digest_model' => 'claude-sonnet-5-5',
+        'budget_usd' => 5.0,
+        'digest_times' => ['07:30', '18:00'],
+        'merge_stories' => false,
+        'preferred_feeds' => [$this->feed->id],
+    ]);
+
+    $undoRepeaterFake();
+});

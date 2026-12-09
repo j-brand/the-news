@@ -28,6 +28,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $starred_changed_at
  * @property Carbon|null $read_later_changed_at
  * @property int $content_rev
+ * @property int|null $story_id
+ * @property int|null $relevance
+ * @property string|null $topic
+ * @property string|null $ai_summary
+ * @property Carbon|null $enriched_at
  * @property Carbon $created_at
  * @property-read Entry $entry
  */
@@ -35,6 +40,7 @@ use Illuminate\Support\Carbon;
     'user_id', 'entry_id', 'feed_id', 'published_at',
     'is_read', 'is_starred', 'is_read_later', 'is_hidden', 'hidden_reason', 'duplicate_of_entry_id',
     'read_changed_at', 'starred_changed_at', 'read_later_changed_at',
+    'story_id', 'relevance', 'topic', 'ai_summary', 'enriched_at',
 ])]
 class UserEntry extends Model
 {
@@ -57,6 +63,7 @@ class UserEntry extends Model
             'is_read_later' => 'boolean',
             'is_hidden' => 'boolean',
             'read_changed_at' => 'datetime',
+            'enriched_at' => 'datetime',
             'starred_changed_at' => 'datetime',
             'read_later_changed_at' => 'datetime',
         ];

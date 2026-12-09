@@ -75,6 +75,21 @@ class EntryQuery
     }
 
     /**
+     * "Only important": rows Claude rated at least this relevant, plus rows it
+     * did not rate (folders without AI, not rated yet). Only for list pages;
+     * not part of scope(), which "mark all as read" and the counters share.
+     *
+     * @param  Builder<UserEntry>  $query
+     * @return Builder<UserEntry>
+     */
+    public function important(Builder $query, int $minRelevance): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->whereNull('user_entries.relevance')
+            ->orWhere('user_entries.relevance', '>=', $minRelevance));
+    }
+
+    /**
      * One page in (published_at, entry_id) order, with list columns of the entry and its feed loaded.
      *
      * @param  Builder<UserEntry>  $query

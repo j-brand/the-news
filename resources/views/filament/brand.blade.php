@@ -20,5 +20,5 @@
             <polygon points="{{ $points }}" fill="{{ $dark ? $darkFill : $light }}" />
         @endforeach
     </svg>
-    <span>the<span style="color: {{ $dark ? '#D9A521' : '#8A6A12' }}">-</span>news</span>
+    <span>{{ config('app.name') }}</span>
 </span>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\UnreadIndicator;
 use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\User;
@@ -132,4 +133,21 @@ test('folders are created per user with unique names', function () {
 
     $this->postJson(route('api.v1.folders.store'), ['name' => 'Technik'])->assertUnprocessable();
     $this->postJson(route('api.v1.folders.store'), ['name' => 'Kultur'])->assertCreated()->assertJsonPath('data.name', 'Kultur');
+});
+
+test('a folder can show a dot instead of its unread count', function () {
+    $user = User::factory()->create();
+    $mine = Folder::factory()->for($user)->create();
+    $foreign = Folder::factory()->create();
+    $this->actingAs($user);
+
+    $this->patchJson(route('api.v1.folders.update', $mine->id), ['unread_indicator' => 'dot'])
+        ->assertOk()
+        ->assertJsonPath('data.unread_indicator', 'dot');
+    $this->patchJson(route('api.v1.folders.update', $mine->id), ['unread_indicator' => 'bubble'])->assertUnprocessable();
+    $this->patchJson(route('api.v1.folders.update', $foreign->id), ['unread_indicator' => 'dot'])->assertNotFound();
+
+    $this->getJson(route('api.v1.bootstrap'))
+        ->assertJsonPath('folders.0.unread_indicator', 'dot');
+    expect($foreign->fresh()->unread_indicator)->toBe(UnreadIndicator::Count);
 });

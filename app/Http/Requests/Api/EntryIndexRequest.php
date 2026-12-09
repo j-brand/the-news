@@ -25,6 +25,7 @@ class EntryIndexRequest extends FormRequest
             'saved_search_id' => ['nullable', 'integer'],
             'tag_id' => ['nullable', 'integer'],
             'order' => ['nullable', Rule::in(['newest', 'oldest'])],
+            'min_relevance' => ['nullable', 'integer', 'min:0', 'max:3'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:'.config('thenews.reader.max_page_size')],
             'cursor' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail): void {
                 if (EntryCursor::decode((string) $value) === null) {

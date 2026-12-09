@@ -2,8 +2,10 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { Bootstrap } from '../api/types';
 import { db, setMeta } from '../db/schema';
+import type { StoredEntry } from '../db/schema';
 import { completeLocally, useEntriesStore } from './entries';
 import { useNavigationStore } from './navigation';
+import { useUiStore } from './ui';
 
 vi.mock('../api/client', () => ({
     fetchEntries: vi.fn(async () => ({
@@ -107,5 +109,71 @@ describe('completeLocally', () => {
         [{ view: 'all', tag_id: 3 }, false],
     ] as const)('%o → %s', (scope, expected) => {
         expect(completeLocally(scope)).toBe(expected);
+    });
+});
+
+function stored(
+    id: number,
+    hour: number,
+    overrides: Partial<StoredEntry> = {},
+): StoredEntry {
+    return {
+        id,
+        feed_id: 1,
+        feed_title: 'Feed',
+        title: `Eintrag ${id}`,
+        url: null,
+        author: null,
+        summary: null,
+        thumbnail_url: null,
+        content_html: null,
+        has_full_text: false,
+        published_at: `2026-10-28T${String(hour).padStart(2, '0')}:00:00Z`,
+        is_read: false,
+        is_starred: false,
+        is_read_later: false,
+        read_changed_at: null,
+        content_rev: 0,
+        tag_ids: [],
+        saved_search_ids: [],
+        has_content: true,
+        images_cached: false,
+        story_id: null,
+        relevance: null,
+        topic: null,
+        ai_summary: null,
+        ...overrides,
+    };
+}
+
+describe('Claude ratings', () => {
+    beforeEach(async () => {
+        await db.entries.bulkPut([
+            stored(1, 11, { story_id: 7, relevance: 3 }),
+            stored(2, 10, { relevance: 0 }),
+            stored(3, 9, { story_id: 7, relevance: 2 }),
+        ]);
+    });
+
+    it('hides articles rated below important when asked', async () => {
+        useUiStore().importantOnly = true;
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+
+        expect(entries.entries.map((e) => e.id)).toEqual([1, 3]);
+    });
+
+    it('takes over a rating that arrives later', async () => {
+        await db.entries.update(2, { relevance: null, ai_summary: null });
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+
+        await db.entries.update(2, { relevance: 3, ai_summary: 'Kurz.' });
+        await entries.refreshAfterSync();
+
+        expect(entries.find(2)).toMatchObject({
+            relevance: 3,
+            ai_summary: 'Kurz.',
+        });
     });
 });

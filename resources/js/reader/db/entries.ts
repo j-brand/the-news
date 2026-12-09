@@ -1,5 +1,10 @@
-import Dexie from 'dexie';
-import type { Entry, EntryDetail, EntryState, ListScope } from '../api/types';
+import type {
+    Entry,
+    EntryDetail,
+    EntryRating,
+    EntryState,
+    ListScope,
+} from '../api/types';
 import { pendingEntryIds } from '../sync/outbox';
 import { db } from './schema';
 import type { StoredEntry } from './schema';
@@ -74,22 +79,33 @@ export function matchesScope(
 export async function listLocal(
     scope: ListScope,
     context: FeedContext,
-    options: { after?: ListPosition; limit: number; oldestFirst: boolean },
+    options: {
+        after?: ListPosition;
+        limit: number;
+        oldestFirst: boolean;
+        /** "Only important" (see isImportant). */
+        minRelevance?: number;
+    },
 ): Promise<StoredEntry[]> {
     const index = db.entries.where('[published_at+id]');
     const { after, oldestFirst } = options;
 
+    // Without a position the whole index, unbounded: a range with the shared
+    // Dexie.maxKey array twice is a cycle to spec-strict IndexedDB.
     const range = after
         ? oldestFirst
             ? index.above([after.published_at, after.id])
             : index.below([after.published_at, after.id])
-        : index.between(
-              [Dexie.minKey, Dexie.minKey],
-              [Dexie.maxKey, Dexie.maxKey],
-          );
+        : db.entries.orderBy('[published_at+id]');
 
     return (oldestFirst ? range : range.reverse())
-        .filter((e) => e.has_content && matchesScope(e, scope, context))
+        .filter(
+            (e) =>
+                e.has_content &&
+                matchesScope(e, scope, context) &&
+                (options.minRelevance === undefined ||
+                    isImportant(e, options.minRelevance)),
+        )
         .limit(options.limit)
         .toArray();
 }
@@ -137,11 +153,14 @@ export async function applyStates(states: EntryState[]): Promise<void> {
                 });
             }
             const savedSearchIds = state.saved_search_ids ?? [];
+            // Set by the server only, so taken over even with local changes queued.
+            const rating = ratingOf(state);
 
             if (local) {
                 puts.push({
                     ...local,
                     ...flags,
+                    ...rating,
                     published_at: state.published_at,
                     content_rev: state.content_rev,
                     saved_search_ids: savedSearchIds,
@@ -175,12 +194,31 @@ export async function applyStates(states: EntryState[]): Promise<void> {
                 has_content: false,
                 images_cached: false,
                 saved_search_ids: savedSearchIds,
+                ...rating,
             });
         });
 
         await db.entries.bulkPut(puts);
         await db.entries.bulkDelete(deletes);
     });
+}
+
+export function ratingOf(entry: EntryRating): Required<EntryRating> {
+    return {
+        story_id: entry.story_id ?? null,
+        relevance: entry.relevance ?? null,
+        topic: entry.topic ?? null,
+        ai_summary: entry.ai_summary ?? null,
+    };
+}
+
+/** "Only important": rated at least this relevant, or not rated at all. */
+export function isImportant(entry: EntryRating, minRelevance: number): boolean {
+    return (
+        entry.relevance === null ||
+        entry.relevance === undefined ||
+        entry.relevance >= minRelevance
+    );
 }
 
 function localReadIsNewer(local: StoredEntry, state: EntryState): boolean {

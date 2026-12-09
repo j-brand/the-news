@@ -3,6 +3,9 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { ViewMode } from '../api/types';
 
+/** "Only important" keeps articles rated at least this (0–3) and unrated ones. */
+export const IMPORTANT_RELEVANCE = 2;
+
 export type Density = 'compact' | 'normal' | 'comfortable';
 
 export type ReadingSettings = {
@@ -34,6 +37,8 @@ export const useUiStore = defineStore('ui', () => {
         'reader.order',
         'newest',
     );
+    /** In lists: hide articles Claude rated below IMPORTANT_RELEVANCE. */
+    const importantOnly = useLocalStorage('reader.importantOnly', false);
     /** Default view of lists; a feed's own view (admin) overrides it. */
     const viewMode = useLocalStorage<ViewMode>('reader.viewMode', 'list');
     /** Spacing of lists and the drawer. */
@@ -46,6 +51,16 @@ export const useUiStore = defineStore('ui', () => {
         { size: 'm', font: 'sans', width: 'normal', theme: 'default' },
         { mergeDefaults: true },
     );
+    /** Briefings marked as done on this device (the newest few). */
+    const dismissedDigests = useLocalStorage<number[]>(
+        'reader.dismissedDigests',
+        [],
+    );
+
+    function dismissDigest(id: number): void {
+        dismissedDigests.value = [...dismissedDigests.value, id].slice(-50);
+    }
+
     const collapsedFolders = useLocalStorage<number[]>(
         'reader.collapsedFolders',
         [],
@@ -64,11 +79,14 @@ export const useUiStore = defineStore('ui', () => {
         openAddFeed,
         showRead,
         order,
+        importantOnly,
         viewMode,
         density,
         imagesOnWifiOnly,
         reading,
         collapsedFolders,
         toggleFolder,
+        dismissedDigests,
+        dismissDigest,
     };
 });

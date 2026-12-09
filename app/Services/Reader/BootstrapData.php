@@ -2,11 +2,15 @@
 
 namespace App\Services\Reader;
 
+use App\Http\Resources\DigestResource;
 use App\Http\Resources\FolderResource;
 use App\Http\Resources\SavedSearchResource;
 use App\Http\Resources\SubscriptionResource;
 use App\Http\Resources\TagResource;
+use App\Models\Digest;
 use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Navigation data of the reader: user settings, folders, subscriptions, counters.
@@ -37,6 +41,7 @@ class BootstrapData
                 $user->subscriptions()->with('feed:id,title,url,site_url,icon_url,health')->get(),
             ),
             'counts' => $this->counter->counts($user),
+            'digests' => DigestResource::collection($this->digests($user)),
             // Limits of the offline store, applied by the client when pruning.
             'offline' => [
                 'unread_limit' => (int) config('thenews.offline.unread_limit'),
@@ -51,5 +56,39 @@ class BootstrapData
             ],
             'server_time' => now()->toIso8601ZuluString('millisecond'),
         ];
+    }
+
+    /**
+     * The newest briefing with content per folder that still has them turned
+     * on, from the last day. Part of the bootstrap, so it is there offline.
+     *
+     * @return Collection<int, Digest>
+     */
+    private function digests(User $user): Collection
+    {
+        $digests = Digest::query()
+            ->where('digests.user_id', $user->id)
+            ->where('digests.created_at', '>', now()->subDay())
+            ->whereRaw('jsonb_array_length(digests.items) > 0')
+            ->whereHas('folder', fn ($query) => $query->where('digest_enabled', true))
+            ->latest()
+            ->latest('id')
+            ->get()
+            ->unique('folder_id')
+            ->values();
+
+        if ($digests->isEmpty()) {
+            return $digests;
+        }
+
+        // Feed and title of each source, for links by feed name; purged articles drop out.
+        $sources = DB::table('user_entries')
+            ->join('entries', 'entries.id', '=', 'user_entries.entry_id')
+            ->where('user_entries.user_id', $user->id)
+            ->whereIn('user_entries.entry_id', $digests->flatMap(fn (Digest $digest): array => array_merge(...array_column($digest->items, 'entry_ids') ?: [[]]))->unique()->values())
+            ->get(['user_entries.entry_id', 'user_entries.feed_id', 'entries.title'])
+            ->keyBy('entry_id');
+
+        return $digests->each(fn (Digest $digest) => $digest->setRelation('sources', $sources));
     }
 }

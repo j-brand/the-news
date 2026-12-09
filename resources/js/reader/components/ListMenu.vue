@@ -19,14 +19,18 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { unsubscribe, updateSubscription } from '../api/client';
+import { unsubscribe, updateFolder, updateSubscription } from '../api/client';
 import { promptNewFolder } from '../lib/folders';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
 
-const props = defineProps<{ canShowRead: boolean; feedId?: number }>();
+const props = defineProps<{
+    canShowRead: boolean;
+    feedId?: number;
+    folderId?: number;
+}>();
 
 const entries = useEntriesStore();
 const ui = useUiStore();
@@ -39,6 +43,24 @@ const subscription = computed(() =>
         ? navigation.subscriptionForFeed(props.feedId)
         : undefined,
 );
+
+const folder = computed(() =>
+    props.folderId !== undefined
+        ? navigation.folders.find((f) => f.id === props.folderId)
+        : undefined,
+);
+
+async function setFolderDot(dot: boolean): Promise<void> {
+    const current = folder.value;
+
+    if (current) {
+        await changeFeed(() =>
+            updateFolder(current.id, {
+                unread_indicator: dot ? 'dot' : 'count',
+            }),
+        );
+    }
+}
 
 /** Feed changes go straight to the server (online only), then a sync updates the drawer. */
 async function changeFeed(change: () => Promise<unknown>): Promise<boolean> {
@@ -156,6 +178,9 @@ function markAll(): void {
             >
                 {{ $t('Oldest first') }}
             </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem v-model="ui.importantOnly">
+                {{ $t('Only important') }}
+            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel class="text-xs text-muted-foreground">
                 {{ $t('Default view') }}
@@ -186,6 +211,19 @@ function markAll(): void {
                     {{ $t('Comfortable') }}
                 </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
+            <template v-if="folder">
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel class="text-xs text-muted-foreground">
+                    {{ $t('Folder') }}
+                </DropdownMenuLabel>
+                <DropdownMenuCheckboxItem
+                    :disabled="!sync.online"
+                    :model-value="folder.unread_indicator === 'dot'"
+                    @update:model-value="setFolderDot"
+                >
+                    {{ $t('Hide count') }}
+                </DropdownMenuCheckboxItem>
+            </template>
             <template v-if="subscription">
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel class="text-xs text-muted-foreground">

@@ -16,7 +16,7 @@ import { uuid } from '../lib/uuid';
 import { enqueue } from '../sync/outbox';
 import { useNavigationStore } from './navigation';
 import { useSyncStore } from './sync';
-import { useUiStore } from './ui';
+import { IMPORTANT_RELEVANCE, useUiStore } from './ui';
 
 const PAGE_SIZE = 50;
 
@@ -95,6 +95,10 @@ export const useEntriesStore = defineStore('entries', () => {
     /** The offline store has newer entries than the top of the list. */
     const hasNewer = ref(false);
     let generation = 0;
+
+    function minRelevance(): number | undefined {
+        return ui.importantOnly ? IMPORTANT_RELEVANCE : undefined;
+    }
 
     async function open(next: ListScope, force = false): Promise<void> {
         if (!force && sameScope(scope.value, next)) {
@@ -185,6 +189,7 @@ export const useEntriesStore = defineStore('entries', () => {
             after: last,
             limit: PAGE_SIZE,
             oldestFirst: ui.order === 'oldest',
+            minRelevance: minRelevance(),
         });
 
         if (page.length < PAGE_SIZE) {
@@ -208,6 +213,7 @@ export const useEntriesStore = defineStore('entries', () => {
         const page = await fetchEntries(current, {
             cursor: remoteCursor.value,
             order: ui.order,
+            minRelevance: minRelevance(),
         });
         remoteCursor.value = page.next_cursor;
         finished.value = page.next_cursor === null;
@@ -272,6 +278,10 @@ export const useEntriesStore = defineStore('entries', () => {
                     is_starred: row.is_starred,
                     is_read_later: row.is_read_later,
                     read_changed_at: row.read_changed_at,
+                    // Ratings arrive minutes after the entry.
+                    relevance: row.relevance ?? null,
+                    topic: row.topic ?? null,
+                    ai_summary: row.ai_summary ?? null,
                 });
             }
         });
@@ -283,6 +293,7 @@ export const useEntriesStore = defineStore('entries', () => {
                 {
                     limit: 1,
                     oldestFirst: false,
+                    minRelevance: minRelevance(),
                 },
             );
             const top = entries.value[0];

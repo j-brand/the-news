@@ -74,7 +74,7 @@ function applyFilters(changes: Record<string, string | undefined>): void {
     });
 }
 
-useTitle(computed(() => `${trans('Search')} · the-news`));
+useTitle(computed(() => `${trans('Search')} · The News`));
 
 watch(
     [query, filters],

@@ -69,3 +69,26 @@ test('groups combine with all and any on both levels', function (string $outer, 
     ], false],
     'no groups never match' => ['all', [], false],
 ]);
+
+test('conditions on Claude\'s rating compare relevance and topic', function (string $field, string $operator, mixed $value, ?int $relevance, ?string $topic, bool $expected) {
+    $facts = new EntryFacts(title: 'T', content: '', author: '', url: '', feedId: 1, folderId: null, relevance: $relevance, topic: $topic);
+
+    expect((new ConditionEvaluator)->condition(['field' => $field, 'operator' => $operator, 'value' => $value], $facts))->toBe($expected);
+})->with([
+    'relevance at least, met' => ['relevance', 'gte', 2, 3, null, true],
+    'relevance at least, not met' => ['relevance', 'gte', 2, 1, null, false],
+    'relevance at most' => ['relevance', 'lte', 0, 0, null, true],
+    'relevance equals' => ['relevance', 'equals', '3', 3, null, true],
+    'relevance not rated yet never matches' => ['relevance', 'lte', 3, null, null, false],
+    'topic is one of, case-insensitive' => ['topic', 'in', ['sport', 'Panorama'], null, 'Sport', true],
+    'topic is none of' => ['topic', 'not_in', ['Sport'], null, 'Politik', true],
+    'topic not rated yet matches neither' => ['topic', 'not_in', ['Sport'], null, null, false],
+]);
+
+test('rules using relevance or topic are recognised', function () {
+    $tree = fn (string $field) => ['groups' => [['conditions' => [['field' => 'title', 'operator' => 'contains', 'value' => 'x'], ['field' => $field, 'operator' => 'in', 'value' => []]]]]];
+
+    expect(ConditionEvaluator::usesAiFields($tree('topic')))->toBeTrue()
+        ->and(ConditionEvaluator::usesAiFields($tree('relevance')))->toBeTrue()
+        ->and(ConditionEvaluator::usesAiFields($tree('feed')))->toBeFalse();
+});

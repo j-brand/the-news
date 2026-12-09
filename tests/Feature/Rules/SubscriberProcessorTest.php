@@ -3,6 +3,7 @@
 use App\Jobs\SendEntryNotifications;
 use App\Models\Entry;
 use App\Models\Feed;
+use App\Models\Folder;
 use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\User;
@@ -160,4 +161,24 @@ test('entries backfilled for a new subscriber run through rules without notifica
 
     expect(UserEntry::query()->where('user_id', $user->id)->sole()->is_starred)->toBeTrue();
     Queue::assertNotPushed(SendEntryNotifications::class);
+});
+
+test('rules on Claude\'s rating wait for the rating in folders with AI, elsewhere they run at delivery', function () {
+    $user = User::factory()->create();
+    $rated = Subscription::factory()->for($user)->create(['folder_id' => Folder::factory()->for($user)->create(['ai_enabled' => true])->id]);
+    $plain = Subscription::factory()->for($user)->create();
+    // Matches by title alone, or by relevance once rated.
+    Rule::factory()->for($user)->create([
+        'conditions' => ['match' => 'any', 'groups' => [
+            ['match' => 'all', 'conditions' => [['field' => 'title', 'operator' => 'contains', 'value' => 'Eilmeldung']]],
+            ['match' => 'all', 'conditions' => [['field' => 'relevance', 'operator' => 'gte', 'value' => 3]]],
+        ]],
+        'actions' => [['type' => 'star']],
+    ]);
+
+    $waiting = ingestFor($user, $rated->feed, [['Eilmeldung: Bewertet']]);
+    $now = ingestFor($user, $plain->feed, [['Eilmeldung: Sofort']]);
+
+    expect($waiting['Eilmeldung: Bewertet']->is_starred)->toBeFalse()
+        ->and($now['Eilmeldung: Sofort']->is_starred)->toBeTrue();
 });

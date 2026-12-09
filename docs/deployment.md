@@ -124,6 +124,8 @@ Crontab des Benutzers `the-news`:
 ```
 
 Der Scheduler startet (alle Zeiten UTC, wie Server und The Tutor): `feeds:dispatch-due` (minütlich),
+`entries:expire` (:05/:20/:35/:50), `ai:enrich` (alle 10 min) und `ai:digest` (:10/:25/:40/:55; die
+drei nicht zwischen 03:30 und 04:30; die KI-Befehle tun ohne `ANTHROPIC_API_KEY` nichts),
 `entries:purge` (02:30), `maintenance:prune` (02:45), `websub:renew` (02:50) und `queue:prune-failed`
 (täglich 00:00, behält eine Woche). The Tutor belegt 03:30–04:00 (Sicherung, Aufräumen, Sync montags 04:00);
 neue nächtliche Jobs deshalb nicht in dieses Fenster legen.
@@ -143,6 +145,7 @@ aus der `.env` gehören mit ins Backup, sonst müssen alle Geräte Push neu akti
 ## .env (Produktion, Auszug)
 
 ```
+APP_NAME="The News"
 APP_ENV=production
 APP_DEBUG=false
 APP_KEY=                          # einmalig `php artisan key:generate`, danach nie ändern
@@ -191,6 +194,10 @@ TELEGRAM_BOT_TOKEN=…
 
 # Optional: YouTube Data API v3, falls die Kanalseite beim Auflösen von @handles nichts liefert
 YOUTUBE_API_KEY=
+
+# Optional: Claude-API-Key (console.anthropic.com) für Bündeln, Relevanz und Lagebild.
+# Ohne Key bleiben die KI-Schalter wirkungslos; Modelle und Monatsbudget stehen in den Einstellungen.
+ANTHROPIC_API_KEY=
 ```
 
 Die VAPID-Schlüssel nach dem ersten Einrichten nicht mehr ändern: Sonst müssen alle Geräte die

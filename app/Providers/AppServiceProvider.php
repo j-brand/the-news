@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Ai\AnthropicLanguageModel;
+use App\Services\Ai\LanguageModel;
 use App\Services\Feeds\Discovery\FeedDiscoverer;
 use App\Services\Feeds\Discovery\FeedSearch;
 use App\Services\Feeds\Parsing\FeedIoParser;
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(HostResolver::class, DnsHostResolver::class);
         $this->app->bind(FeedParser::class, FeedIoParser::class);
+        $this->app->singleton(LanguageModel::class, AnthropicLanguageModel::class);
 
         // Order matters: YouTube also uses /@handle paths, which Mastodon would claim.
         $this->app->bind(SourceResolverChain::class, fn ($app) => new SourceResolverChain([

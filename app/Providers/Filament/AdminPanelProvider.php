@@ -30,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             // No Filament login: unauthenticated requests fall through to Fortify's
             // `login` route, so password, 2FA and passkeys live in one place.
-            ->brandName('the-news')
+            ->brandName('The News')
             ->brandLogo(fn (): View => view('filament.brand'))
             ->darkModeBrandLogo(fn (): View => view('filament.brand', ['dark' => true]))
             ->brandLogoHeight('2rem')

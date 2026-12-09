@@ -62,6 +62,7 @@ class PullService
             ->select([
                 'user_entries.id', 'entry_id', 'feed_id', 'published_at',
                 'is_read', 'is_starred', 'is_read_later', 'read_changed_at', 'content_rev',
+                'story_id', 'relevance', 'topic', 'ai_summary',
             ])
             ->selectRaw('('.self::OFFLINE_CONDITION.') as offline', $this->offlineBindings($user))
             ->selectRaw(
@@ -98,6 +99,11 @@ class PullService
                 'content_rev' => $row->content_rev,
                 'saved_search_ids' => json_decode((string) $row->getAttribute('saved_search_ids'), true),
                 'tag_ids' => $row->tagIds(),
+                // Claude's rating; arrives after delivery (EntryEnricher).
+                'story_id' => $row->story_id,
+                'relevance' => $row->relevance,
+                'topic' => $row->topic,
+                'ai_summary' => $row->ai_summary,
                 // False: the client drops the entry (hidden, read long ago, …).
                 'offline' => (bool) $row->getAttribute('offline'),
             ])->all()),

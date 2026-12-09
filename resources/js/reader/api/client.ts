@@ -10,6 +10,7 @@ import SyncController from '@/actions/App/Http/Controllers/Api/V1/SyncController
 import { logout } from '@/routes';
 import type {
     Bootstrap,
+    DuplicateLink,
     EntryDetail,
     EntryPage,
     FeedCandidate,
@@ -22,6 +23,7 @@ import type {
     SearchPage,
     Subscription,
     SyncPage,
+    UnreadIndicator,
 } from './types';
 import { ApiError } from './errors';
 
@@ -92,7 +94,11 @@ export function fetchBootstrap(): Promise<Bootstrap> {
 
 export function fetchEntries(
     scope: ListScope,
-    options: { cursor?: string | null; order?: 'newest' | 'oldest' } = {},
+    options: {
+        cursor?: string | null;
+        order?: 'newest' | 'oldest';
+        minRelevance?: number;
+    } = {},
 ): Promise<EntryPage> {
     return request(
         EntryController.index.url({
@@ -100,6 +106,7 @@ export function fetchEntries(
                 ...scope,
                 order: options.order,
                 cursor: options.cursor ?? undefined,
+                min_relevance: options.minRelevance,
             },
         }),
     );
@@ -108,6 +115,15 @@ export function fetchEntries(
 export async function fetchEntry(id: number): Promise<EntryDetail> {
     const response = await request<{ data: EntryDetail }>(
         EntryController.show.url(id),
+    );
+
+    return response.data;
+}
+
+/** Articles with the same news that were set aside as duplicates (online only). */
+export async function fetchDuplicates(id: number): Promise<DuplicateLink[]> {
+    const response = await request<{ data: DuplicateLink[] }>(
+        EntryController.duplicates.url(id),
     );
 
     return response.data;
@@ -271,6 +287,18 @@ export function unsubscribe(id: number): Promise<void> {
     return request(SubscriptionController.destroy.url(id), {
         method: 'DELETE',
     });
+}
+
+export async function updateFolder(
+    id: number,
+    changes: { unread_indicator: UnreadIndicator },
+): Promise<Folder> {
+    const response = await request<{ data: Folder }>(
+        FolderController.update.url(id),
+        { method: 'PATCH', body: JSON.stringify(changes) },
+    );
+
+    return response.data;
 }
 
 export async function createFolder(name: string): Promise<Folder> {

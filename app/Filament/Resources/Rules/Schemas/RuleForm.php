@@ -103,9 +103,12 @@ class RuleForm
                     fn (array $condition) => [
                         'field' => $condition['field'] ?? null,
                         'operator' => $condition['operator'] ?? null,
-                        'value' => in_array($condition['field'] ?? null, ConditionEvaluator::ID_FIELDS, true)
-                            ? array_map(intval(...), (array) ($condition['ids'] ?? []))
-                            : ($condition['value'] ?? null),
+                        'value' => match (true) {
+                            in_array($condition['field'] ?? null, ConditionEvaluator::ID_FIELDS, true) => array_map(intval(...), (array) ($condition['ids'] ?? [])),
+                            ($condition['field'] ?? null) === 'topic' => array_values((array) ($condition['topics'] ?? [])),
+                            ($condition['field'] ?? null) === 'relevance' => (int) ($condition['value'] ?? 0),
+                            default => $condition['value'] ?? null,
+                        },
                     ],
                     (array) ($group['conditions'] ?? []),
                 )),
@@ -117,7 +120,7 @@ class RuleForm
     }
 
     /**
-     * Inverse of normalize(): feed/folder ids live in their own form field.
+     * Inverse of normalize(): feed/folder ids and topics live in their own form fields.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -129,6 +132,15 @@ class RuleForm
                 if (in_array($condition['field'] ?? null, ConditionEvaluator::ID_FIELDS, true)) {
                     $data['conditions']['groups'][$g]['conditions'][$c]['ids'] = (array) ($condition['value'] ?? []);
                     $data['conditions']['groups'][$g]['conditions'][$c]['value'] = null;
+                }
+
+                if (($condition['field'] ?? null) === 'topic') {
+                    $data['conditions']['groups'][$g]['conditions'][$c]['topics'] = (array) ($condition['value'] ?? []);
+                    $data['conditions']['groups'][$g]['conditions'][$c]['value'] = null;
+                }
+
+                if (($condition['field'] ?? null) === 'relevance') {
+                    $data['conditions']['groups'][$g]['conditions'][$c]['value'] = (string) ($condition['value'] ?? '');
                 }
             }
         }
@@ -142,6 +154,7 @@ class RuleForm
     private static function conditionFields(): array
     {
         $isIdField = fn (Get $get) => in_array($get('field'), ConditionEvaluator::ID_FIELDS, true);
+        $hasOwnInput = fn (Get $get) => $isIdField($get) || $get('field') === 'topic';
 
         return [
             Select::make('field')
@@ -154,14 +167,20 @@ class RuleForm
                     'url' => __('URL'),
                     'feed' => __('Feed'),
                     'folder' => __('Folder'),
+                    'relevance' => __('Relevance (Claude, 0–3)'),
+                    'topic' => __('Topic (Claude)'),
                 ])
+                ->helperText(fn (Get $get) => in_array($get('field'), ConditionEvaluator::AI_FIELDS, true)
+                    ? __('Only for folders rated by Claude. Such rules run once the rating is there, a few minutes after delivery. The rating comes from feed texts, which a feed can try to steer: better mark or notify than hide.')
+                    : null)
                 ->required()
                 ->live(),
             Select::make('operator')
                 ->label(__('Operator'))
-                ->options(fn (Get $get) => $isIdField($get)
-                    ? ['in' => __('is one of'), 'not_in' => __('is none of')]
-                    : [
+                ->options(fn (Get $get) => match (true) {
+                    $isIdField($get), $get('field') === 'topic' => ['in' => __('is one of'), 'not_in' => __('is none of')],
+                    $get('field') === 'relevance' => ['gte' => __('at least'), 'lte' => __('at most'), 'equals' => __('equals')],
+                    default => [
                         'contains' => __('contains'),
                         'not_contains' => __('does not contain'),
                         'equals' => __('equals'),
@@ -170,19 +189,30 @@ class RuleForm
                         'regex' => __('matches regex'),
                         'in' => __('is one of (one per line)'),
                         'not_in' => __('is none of (one per line)'),
-                    ])
+                    ],
+                })
                 ->required()
                 ->live(),
             TextInput::make('value')
                 ->label(__('Value'))
                 ->required()
                 ->maxLength(500)
-                ->hidden($isIdField)
+                ->hidden($hasOwnInput)
                 ->rules([fn (Get $get) => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
                     if ($get('operator') === 'regex' && ! ConditionEvaluator::isValidRegex((string) $value)) {
                         $fail(__('This is not a valid regular expression.'));
                     }
+
+                    if ($get('field') === 'relevance' && ! in_array((string) $value, ['0', '1', '2', '3'], true)) {
+                        $fail(__('Relevance is a number from 0 to 3.'));
+                    }
                 }]),
+            Select::make('topics')
+                ->label(__('Topics'))
+                ->multiple()
+                ->required()
+                ->options(array_combine((array) config('thenews.ai.topics'), (array) config('thenews.ai.topics')))
+                ->visible(fn (Get $get) => $get('field') === 'topic'),
             Select::make('ids')
                 ->label(fn (Get $get) => $get('field') === 'folder' ? __('Folders') : __('Feeds'))
                 ->multiple()

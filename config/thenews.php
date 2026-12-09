@@ -87,4 +87,39 @@ return [
         'max_bytes' => 5 * 1024 * 1024,
     ],
 
+    // Claude: groups articles about the same event, rates them against the
+    // user's interests and writes digests. Only titles and teasers of folders
+    // with AI turned on (plus the interests) are sent to Anthropic. Needs
+    // services.anthropic.key; users pick the models and a monthly budget.
+    'ai' => [
+        // Selectable models with USD per million tokens (input, output,
+        // cache read, cache write); used for the budget.
+        'models' => [
+            'claude-opus-5-5' => ['label' => 'Claude Opus 5.5', 'input' => 4.00, 'output' => 20.00, 'cache_read' => 0.20, 'cache_write' => 5.00],
+            'claude-sonnet-5-5' => ['label' => 'Claude Sonnet 5.5', 'input' => 2.00, 'output' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50],
+            'claude-haiku-5-5' => ['label' => 'Claude Haiku 5.5', 'input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write' => 0.125],
+        ],
+        'default_model' => 'claude-opus-5-5',
+        'default_budget_usd' => 20,
+        'default_digest_times' => ['07:00', '18:00'],
+        // One API call per job, so the single queue worker is never blocked
+        // for long; the timeout times (retries + 1) stays below the job timeout.
+        'timeout' => 90,
+        'max_retries' => 1,
+        'batch_size' => 30,
+        // Follow-up jobs per scheduled run while entries are still pending.
+        'max_batches_per_run' => 3,
+        // Entries younger than this are rated; stories this recent are offered for grouping.
+        'window_hours' => 36,
+        'max_open_stories' => 150,
+        'summary_chars' => 300,
+        // Keeps a briefing call well below the timeout, also with Opus.
+        'digest_max_entries' => 150,
+        // Fixed, so rules can filter on them.
+        'topics' => [
+            'Politik', 'Wirtschaft', 'Lokales', 'Technik', 'Wissenschaft', 'Gesundheit',
+            'Kultur', 'Sport', 'Panorama', 'Meinung', 'Sonstiges',
+        ],
+    ],
+
 ];

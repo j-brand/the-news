@@ -7,6 +7,8 @@ defineProps<{
     count?: number;
     iconUrl?: string | null;
     muted?: boolean;
+    /** Show a dot instead of the number when there is something unread. */
+    dot?: boolean;
 }>();
 
 defineEmits<{ navigate: [] }>();
@@ -30,8 +32,15 @@ defineEmits<{ navigate: [] }>();
         <span class="min-w-0 flex-1 truncate" :class="{ 'opacity-60': muted }">
             {{ label }}
         </span>
+        <slot name="after" />
         <span
-            v-if="count"
+            v-if="count && dot"
+            class="mr-1 size-1.5 shrink-0 rounded-full bg-primary"
+            :aria-label="$t('Unread articles')"
+            role="img"
+        />
+        <span
+            v-else-if="count"
             class="shrink-0 text-xs text-muted-foreground tabular-nums group-[.router-link-active]:text-primary"
         >
             {{ count }}

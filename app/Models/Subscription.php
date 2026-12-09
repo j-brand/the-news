@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int $position
  * @property bool $fetch_full_text
  * @property int|null $retention_days
+ * @property int|null $expire_hours
  * @property string|null $view_mode
  * @property array<string, mixed> $options
  * @property Carbon|null $created_at
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property-read Feed $feed
  * @property-read Folder|null $folder
  */
-#[Fillable(['user_id', 'feed_id', 'folder_id', 'title_override', 'position', 'fetch_full_text', 'retention_days', 'view_mode', 'options'])]
+#[Fillable(['user_id', 'feed_id', 'folder_id', 'title_override', 'position', 'fetch_full_text', 'retention_days', 'expire_hours', 'view_mode', 'options'])]
 class Subscription extends Model
 {
     /** @use HasFactory<SubscriptionFactory> */

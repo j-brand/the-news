@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\UnreadIndicator;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FolderResource;
 use App\Models\User;
@@ -25,5 +26,22 @@ class FolderController extends Controller
         ]);
 
         return (new FolderResource($folder))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Reader-side folder options; renaming stays in the admin panel.
+     */
+    public function update(Request $request, int $folderId): FolderResource
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $folder = $user->folders()->findOrFail($folderId);
+        $data = $request->validate([
+            'unread_indicator' => ['required', Rule::enum(UnreadIndicator::class)],
+        ]);
+
+        $folder->update($data);
+
+        return new FolderResource($folder);
     }
 }

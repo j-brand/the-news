@@ -1,6 +1,6 @@
 {
-    "name": "the-news",
-    "short_name": "the-news",
+    "name": "The News",
+    "short_name": "The News",
     "description": "Privater Feed-Reader",
     "lang": "de",
     "start_url": "/r/unread",

@@ -133,3 +133,37 @@ test('highlight words are stored with the settings and reach the reader', functi
     $this->getJson(route('api.v1.bootstrap'))
         ->assertJsonPath('user.settings.highlights.0.term', 'Datenschutz');
 });
+
+test('rules can use Claude\'s relevance and topic', function () {
+    $undo = Repeater::fake();
+
+    Livewire::test(ListRules::class)
+        ->callAction('create', data: [
+            ...ruleFormData(),
+            'conditions' => ['match' => 'all', 'groups' => [
+                ['match' => 'any', 'conditions' => [
+                    ['field' => 'relevance', 'operator' => 'lte', 'value' => '0'],
+                    ['field' => 'topic', 'operator' => 'in', 'topics' => ['Sport', 'Panorama']],
+                ]],
+            ]],
+        ])
+        ->assertHasNoFormErrors();
+
+    $undo();
+    expect(Rule::query()->sole()->conditions['groups'][0]['conditions'])->toEqual([
+        ['field' => 'relevance', 'operator' => 'lte', 'value' => 0],
+        ['field' => 'topic', 'operator' => 'in', 'value' => ['Sport', 'Panorama']],
+    ]);
+});
+
+test('a relevance outside 0 to 3 is rejected', function () {
+    $undo = Repeater::fake();
+
+    Livewire::test(ListRules::class)
+        ->callAction('create', data: [...ruleFormData(), 'conditions' => ['match' => 'all', 'groups' => [
+            ['match' => 'all', 'conditions' => [['field' => 'relevance', 'operator' => 'gte', 'value' => '5']]],
+        ]]])
+        ->assertHasFormErrors(['conditions.groups.0.conditions.0.value']);
+
+    $undo();
+});

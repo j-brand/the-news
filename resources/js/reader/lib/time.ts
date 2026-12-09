@@ -35,6 +35,13 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
     return shortDate.format(new Date(iso));
 }
 
+const time = new Intl.DateTimeFormat('de-DE', { timeStyle: 'short' });
+
+/** "07:02" in the device's time zone. */
+export function formatTime(iso: string): string {
+    return time.format(new Date(iso));
+}
+
 export function formatLong(iso: string): string {
     return longDate.format(new Date(iso));
 }

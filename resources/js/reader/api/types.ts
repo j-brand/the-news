@@ -4,10 +4,15 @@ export type EntryView = 'all' | 'unread' | 'starred' | 'later';
 
 export type EntryField = 'read' | 'starred' | 'read_later';
 
+/** How the drawer shows a folder's unread articles; dot folders stay out of the total. */
+export type UnreadIndicator = 'count' | 'dot';
+
 export type Folder = {
     id: number;
     name: string;
     position: number;
+    /** Missing in bootstraps stored before the option existed: counts as 'count'. */
+    unread_indicator?: UnreadIndicator;
 };
 
 export type Subscription = {
@@ -53,6 +58,27 @@ export type Counts = {
     read_later: number;
 };
 
+/** Claude's briefing of a folder: the main events, each with its articles. */
+export type Digest = {
+    id: number;
+    folder_id: number;
+    period_start: string;
+    created_at: string;
+    items: {
+        headline: string;
+        text: string;
+        entry_ids: number[];
+        /** Missing in bootstraps stored before sources were sent. */
+        sources?: DigestSource[];
+    }[];
+};
+
+export type DigestSource = {
+    entry_id: number;
+    feed_id: number;
+    title: string | null;
+};
+
 export type Bootstrap = {
     user: {
         id: number;
@@ -65,6 +91,8 @@ export type Bootstrap = {
     tags: Tag[];
     subscriptions: Subscription[];
     counts: Counts;
+    /** Newest briefing per folder from the last day; missing from older servers. */
+    digests?: Digest[];
     push: {
         /** VAPID key for PushManager.subscribe(); null when not configured. */
         public_key: string | null;
@@ -94,6 +122,29 @@ export type Entry = {
     read_changed_at: string | null;
     content_rev: number;
     tag_ids: number[];
+} & EntryRating;
+
+/**
+ * Claude's rating (folders with AI turned on); arrives some minutes after
+ * the entry and stays null elsewhere. Missing from servers before the feature.
+ */
+export type EntryRating = {
+    /** Articles about the same event share a story. */
+    story_id?: number | null;
+    /** 0 (not interesting) to 3 (important) for the user's interests. */
+    relevance?: number | null;
+    topic?: string | null;
+    /** One sentence, plain text. */
+    ai_summary?: string | null;
+};
+
+/** Another article with the same news, treated as a duplicate of the open one. */
+export type DuplicateLink = {
+    entry_id: number;
+    feed_id: number;
+    feed_title: string | null;
+    title: string | null;
+    url: string | null;
 };
 
 export type EntryDetail = Entry & {
@@ -147,11 +198,12 @@ export type EntryState = Pick<
     | 'read_changed_at'
     | 'content_rev'
     | 'tag_ids'
-> & {
-    saved_search_ids: number[];
-    /** False: the entry no longer belongs on the device. */
-    offline: boolean;
-};
+> &
+    EntryRating & {
+        saved_search_ids: number[];
+        /** False: the entry no longer belongs on the device. */
+        offline: boolean;
+    };
 
 export type SyncPage = {
     states: EntryState[];

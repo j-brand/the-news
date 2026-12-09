@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { fetchBootstrap } from '../api/client';
-import type { Bootstrap, ListScope, Subscription } from '../api/types';
+import type { Bootstrap, Digest, ListScope, Subscription } from '../api/types';
 import type { FeedContext } from '../db/entries';
 import type { HighlightTerm } from '../lib/highlight';
 import { getMeta, setMeta } from '../db/schema';
@@ -18,6 +18,7 @@ export const useNavigationStore = defineStore('navigation', () => {
     const subscriptions = computed(() => bootstrap.value?.subscriptions ?? []);
     const savedSearches = computed(() => bootstrap.value?.saved_searches ?? []);
     const tags = computed(() => bootstrap.value?.tags ?? []);
+    const digests = computed(() => bootstrap.value?.digests ?? []);
     const counts = computed(
         () =>
             bootstrap.value?.counts ?? {
@@ -132,9 +133,42 @@ export const useNavigationStore = defineStore('navigation', () => {
         );
     }
 
+    /** Folders that show a dot instead of a count (and stay out of the total). */
+    const dotFolders = computed(
+        () =>
+            new Set(
+                folders.value
+                    .filter((f) => f.unread_indicator === 'dot')
+                    .map((f) => f.id),
+            ),
+    );
+
+    function folderUsesDot(folderId: number | null): boolean {
+        return folderId !== null && dotFolders.value.has(folderId);
+    }
+
+    /** Whether a list shows a dot instead of its unread count. */
+    function showsDot(scope: ListScope): boolean {
+        if (scope.folder_id !== undefined) {
+            return folderUsesDot(scope.folder_id);
+        }
+
+        if (scope.feed_id !== undefined) {
+            return folderUsesDot(
+                subscriptionForFeed(scope.feed_id)?.folder_id ?? null,
+            );
+        }
+
+        return false;
+    }
+
+    /** Unread articles of all feeds outside dot folders. */
     const totalUnread = computed(() =>
         subscriptions.value.reduce(
-            (sum, s) => sum + unreadForFeed(s.feed_id),
+            (sum, s) =>
+                folderUsesDot(s.folder_id)
+                    ? sum
+                    : sum + unreadForFeed(s.feed_id),
             0,
         ),
     );
@@ -257,6 +291,10 @@ export const useNavigationStore = defineStore('navigation', () => {
         return [...subscribedFeeds.value];
     }
 
+    function digestForFolder(folderId: number): Digest | undefined {
+        return digests.value.find((d) => d.folder_id === folderId);
+    }
+
     function folderName(folderId: number): string | undefined {
         return folders.value.find((f) => f.id === folderId)?.name;
     }
@@ -297,6 +335,8 @@ export const useNavigationStore = defineStore('navigation', () => {
         unreadForFeed,
         unreadForFolder,
         totalUnread,
+        folderUsesDot,
+        showsDot,
         adjust,
         clearUnread,
         tagName,
@@ -308,6 +348,7 @@ export const useNavigationStore = defineStore('navigation', () => {
         adjustSavedSearches,
         feedsOfScope,
         folderName,
+        digestForFolder,
         unreadForScope,
     };
 });

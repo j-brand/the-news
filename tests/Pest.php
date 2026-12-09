@@ -4,9 +4,11 @@ use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\User;
 use App\Models\UserEntry;
+use App\Services\Ai\LanguageModel;
 use App\Services\Http\HostResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\FakeLanguageModel;
 use Tests\Support\StaticHostResolver;
 use Tests\TestCase;
 
@@ -27,6 +29,8 @@ pest()->extend(TestCase::class)
         // Never hit the network; pretend every host resolves to a public address.
         Http::preventStrayRequests();
         $this->app->instance(HostResolver::class, new StaticHostResolver);
+        // The SDK's own HTTP client bypasses preventStrayRequests; the fake fails on unexpected calls.
+        $this->app->instance(LanguageModel::class, new FakeLanguageModel);
     })
     ->in('Feature');
 

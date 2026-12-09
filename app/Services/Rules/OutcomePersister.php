@@ -16,8 +16,11 @@ class OutcomePersister
 {
     /**
      * @param  array<int, RuleOutcome>  $outcomes  entry id => outcome
+     * @param  bool  $guarded  only set read/starred/read-later flags the user has never changed
+     *                         (rules running a while after delivery must not undo the user's
+     *                         own, possibly still queued offline, changes)
      */
-    public function persist(int $userId, array $outcomes): void
+    public function persist(int $userId, array $outcomes, bool $guarded = false): void
     {
         $now = now();
         $tagsByEntry = [];
@@ -25,10 +28,7 @@ class OutcomePersister
 
         foreach ($outcomes as $entryId => $outcome) {
             if ($outcome->changesState()) {
-                DB::table('user_entries')
-                    ->where('user_id', $userId)
-                    ->where('entry_id', $entryId)
-                    ->update($this->changes($outcome, $now));
+                $this->write($userId, $entryId, $this->changes($outcome, $now), $guarded);
             }
 
             if ($outcome->tags !== []) {
@@ -50,6 +50,31 @@ class OutcomePersister
 
         foreach ($ruleMatches as $ruleId => $count) {
             DB::table('rules')->where('id', $ruleId)->increment('match_count', $count, ['last_matched_at' => $now]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $changes
+     */
+    private function write(int $userId, int $entryId, array $changes, bool $guarded): void
+    {
+        $row = fn () => DB::table('user_entries')->where('user_id', $userId)->where('entry_id', $entryId);
+
+        if (! $guarded) {
+            $row()->update($changes);
+
+            return;
+        }
+
+        foreach (['is_read' => 'read_changed_at', 'is_starred' => 'starred_changed_at', 'is_read_later' => 'read_later_changed_at'] as $flag => $changedAt) {
+            if (array_key_exists($flag, $changes)) {
+                $row()->whereNull($changedAt)->update([$flag => $changes[$flag], $changedAt => $changes[$changedAt]]);
+                unset($changes[$flag], $changes[$changedAt]);
+            }
+        }
+
+        if ($changes !== []) {
+            $row()->update($changes);
         }
     }
 

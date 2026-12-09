@@ -45,4 +45,10 @@ return [
         'key' => env('YOUTUBE_API_KEY'),
     ],
 
+    // Optional: Claude for grouping, rating and digests (config thenews.ai).
+    // Without a key the AI features stay off.
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+    ],
+
 ];

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bookmark, CheckCheck, Star } from '@lucide/vue';
+import { Bookmark, CheckCheck, Star, Zap } from '@lucide/vue';
 import { useSwipe } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -38,6 +38,8 @@ const titleParts = computed(() =>
             : []),
     ]),
 );
+/** Claude's one-line summary replaces the feed's teaser (also in list mode). */
+const teaser = computed(() => props.entry.ai_summary || props.entry.summary);
 const isActive = computed(
     () => Number(route.params.entryId) === props.entry.id,
 );
@@ -112,6 +114,8 @@ function onClick(event: MouseEvent): void {
                 {
                     'bg-accent shadow-[inset_3px_0_0_var(--primary)] hover:bg-accent':
                         isActive,
+                    // Claude: not interesting for the user.
+                    'opacity-60': entry.relevance === 0 && !isActive,
                 },
                 mode === 'cards' ? '' : 'px-4 py-(--row-py)',
             ]"
@@ -154,6 +158,11 @@ function onClick(event: MouseEvent): void {
                         <span class="min-w-0 truncate">
                             {{ subscription?.title ?? entry.feed_title }}
                         </span>
+                        <Zap
+                            v-if="entry.relevance === 3"
+                            class="size-3.5 shrink-0 fill-current text-orange-500"
+                            :aria-label="$t('Important')"
+                        />
                         <span class="ml-auto shrink-0 tabular-nums">
                             {{ formatRelative(entry.published_at) }}
                         </span>
@@ -188,13 +197,17 @@ function onClick(event: MouseEvent): void {
                         <template v-else>{{ $t('(no title)') }}</template>
                     </div>
                     <p
-                        v-if="mode !== 'list' && entry.summary"
+                        v-if="teaser && (mode !== 'list' || entry.ai_summary)"
                         class="mt-(--row-gap) text-sm leading-relaxed text-muted-foreground"
                         :class="
-                            mode === 'cards' ? 'line-clamp-3' : 'line-clamp-2'
+                            mode === 'cards'
+                                ? 'line-clamp-3'
+                                : mode === 'list'
+                                  ? 'line-clamp-1'
+                                  : 'line-clamp-2'
                         "
                     >
-                        {{ entry.summary }}
+                        {{ teaser }}
                     </p>
                 </div>
                 <img

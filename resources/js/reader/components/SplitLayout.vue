@@ -7,7 +7,11 @@ import { useRoute } from 'vue-router';
  * covers the list, so the list keeps its scroll position.
  */
 const route = useRoute();
-const entryOpen = computed(() => route.params.entryId !== undefined);
+const entryOpen = computed(
+    () =>
+        route.params.entryId !== undefined ||
+        route.params.digestId !== undefined,
+);
 </script>
 
 <template>

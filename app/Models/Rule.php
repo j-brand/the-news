@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RuleKind;
+use App\Services\Rules\ConditionEvaluator;
 use Database\Factories\RuleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -59,6 +60,14 @@ class Rule extends Model
             'stop_processing' => 'boolean',
             'last_matched_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Rules on Claude's rating run after the rating, not at delivery.
+     */
+    public function usesAiFields(): bool
+    {
+        return ConditionEvaluator::usesAiFields($this->conditions);
     }
 
     /**

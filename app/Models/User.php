@@ -136,6 +136,40 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
     }
 
     /**
+     * Claude settings with defaults (config thenews.ai); unknown models fall back to the default.
+     *
+     * merge_stories: further articles reporting the same news are treated as duplicates;
+     * preferred_feeds: feed ids, most preferred first, for which article stays.
+     *
+     * @return array{interests: string, enrich_model: string, digest_model: string, budget_usd: float, digest_times: list<string>, merge_stories: bool, preferred_feeds: list<int>}
+     */
+    public function aiSettings(): array
+    {
+        $own = is_array($this->settings['ai'] ?? null) ? $this->settings['ai'] : [];
+        $models = array_keys((array) config('thenews.ai.models'));
+        $default = (string) config('thenews.ai.default_model');
+        $model = fn (mixed $value): string => is_string($value) && in_array($value, $models, true) ? $value : $default;
+        $times = array_values(array_filter(
+            is_array($own['digest_times'] ?? null) ? $own['digest_times'] : (array) config('thenews.ai.default_digest_times'),
+            fn (mixed $time): bool => is_string($time) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) === 1,
+        ));
+        sort($times);
+
+        return [
+            'interests' => trim((string) ($own['interests'] ?? '')),
+            'enrich_model' => $model($own['enrich_model'] ?? null),
+            'digest_model' => $model($own['digest_model'] ?? null),
+            'budget_usd' => max(0.0, (float) ($own['budget_usd'] ?? config('thenews.ai.default_budget_usd'))),
+            'digest_times' => $times,
+            'merge_stories' => (bool) ($own['merge_stories'] ?? true),
+            'preferred_feeds' => array_values(array_unique(array_map(
+                intval(...),
+                array_filter(is_array($own['preferred_feeds'] ?? null) ? $own['preferred_feeds'] : [], is_numeric(...)),
+            ))),
+        ];
+    }
+
+    /**
      * @return HasMany<Rule, $this>
      */
     public function rules(): HasMany

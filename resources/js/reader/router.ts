@@ -1,16 +1,21 @@
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { createRouter, createWebHistory } from 'vue-router';
 import type { EntryView as EntryViewName, ListScope } from './api/types';
+import DigestView from './views/DigestView.vue';
 import EntryView from './views/EntryView.vue';
 import ListView from './views/ListView.vue';
 import SearchView from './views/SearchView.vue';
 import ShareView from './views/ShareView.vue';
 
-/** Each list route has a child `<name>.entry` that opens an article. */
+/**
+ * Each list route has a child `<name>.entry` that opens an article; folders
+ * also `<name>.digest` for their briefing.
+ */
 function list(
     name: string,
     path: string,
     component: RouteRecordRaw['component'] = ListView,
+    withDigest = false,
 ): RouteRecordRaw {
     return {
         path,
@@ -22,6 +27,15 @@ function list(
                 name: `${name}.entry`,
                 component: EntryView,
             },
+            ...(withDigest
+                ? [
+                      {
+                          path: 'digest/:digestId(\\d+)',
+                          name: `${name}.digest`,
+                          component: DigestView,
+                      },
+                  ]
+                : []),
         ],
     };
 }
@@ -32,7 +46,7 @@ export const router = createRouter({
         { path: '/', redirect: '/r/unread' },
         list('view', '/r/:view(all|unread|starred|later)'),
         list('feed', '/r/feed/:feedId(\\d+)'),
-        list('folder', '/r/folder/:folderId(\\d+)'),
+        list('folder', '/r/folder/:folderId(\\d+)', ListView, true),
         list('saved', '/r/saved/:savedSearchId(\\d+)'),
         list('tag', '/r/tag/:tagId(\\d+)'),
         list('search', '/r/search', SearchView),
@@ -41,9 +55,9 @@ export const router = createRouter({
     ],
 });
 
-/** Name of the list route, also when an article of it is open. */
+/** Name of the list route, also when an article or briefing of it is open. */
 export function listRouteName(route: RouteLocationNormalizedLoaded): string {
-    return String(route.name ?? 'view').replace(/\.entry$/, '');
+    return String(route.name ?? 'view').replace(/\.(entry|digest)$/, '');
 }
 
 /** Feed, folder and saved search lists show only unread entries unless "show read" is on. */

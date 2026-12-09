@@ -19,8 +19,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { fetchEntry, fetchFullText } from '../api/client';
-import type { Entry, EntryDetail } from '../api/types';
+import { fetchDuplicates, fetchEntry, fetchFullText } from '../api/client';
+import type { DuplicateLink, Entry, EntryDetail } from '../api/types';
 import ReadingSettings from '../components/ReadingSettings.vue';
 import TagEditor from '../components/TagEditor.vue';
 import { db } from '../db/schema';
@@ -120,9 +120,31 @@ const contentHtml = computed(() =>
         : null,
 );
 
+/** Other articles with the same news, set aside as duplicates. */
+const alsoAt = ref<DuplicateLink[]>([]);
+
+async function loadAlsoAt(id: number): Promise<void> {
+    alsoAt.value = [];
+
+    if (!sync.online) {
+        return;
+    }
+
+    try {
+        const links = await fetchDuplicates(id);
+
+        if (id === entryId.value) {
+            alsoAt.value = links;
+        }
+    } catch {
+        // Only a hint: without it the article reads just as well.
+    }
+}
+
 watch(
     entryId,
     async (id) => {
+        void loadAlsoAt(id);
         detail.value = null;
         failed.value = false;
         loading.value = true;
@@ -396,6 +418,30 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                                 },
                             )
                         }}
+                    </template>
+                </p>
+                <p
+                    v-if="alsoAt.length > 0"
+                    class="mt-1 text-sm text-muted-foreground"
+                >
+                    {{ $t('Also at:') }}
+                    <template v-for="(link, i) in alsoAt" :key="link.entry_id">
+                        <a
+                            v-if="link.url"
+                            :href="link.url"
+                            :title="link.title ?? undefined"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="underline underline-offset-2 hover:text-foreground"
+                            >{{
+                                navigation.subscriptionForFeed(link.feed_id)
+                                    ?.title ?? link.feed_title
+                            }}</a
+                        ><template v-else>{{
+                            navigation.subscriptionForFeed(link.feed_id)
+                                ?.title ?? link.feed_title
+                        }}</template
+                        ><template v-if="i < alsoAt.length - 1">, </template>
                     </template>
                 </p>
                 <TagEditor :entry="entry" />

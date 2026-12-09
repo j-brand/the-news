@@ -62,6 +62,21 @@ class ReaderDatabase extends Dexie {
                         entry.saved_search_ids ??= [];
                     }),
             );
+
+        // Claude's rating: rows stored before it existed are unrated.
+        this.version(3)
+            .stores({})
+            .upgrade((tx) =>
+                tx
+                    .table<StoredEntry, number>('entries')
+                    .toCollection()
+                    .modify((entry) => {
+                        entry.story_id ??= null;
+                        entry.relevance ??= null;
+                        entry.topic ??= null;
+                        entry.ai_summary ??= null;
+                    }),
+            );
     }
 }
 

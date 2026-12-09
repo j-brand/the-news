@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Subscriptions\Schemas;
 
 use App\Models\Folder;
 use App\Models\Subscription;
+use App\Support\ExpiryOptions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -30,6 +31,7 @@ class SubscriptionForm
                     ->maxValue(3650)
                     ->placeholder((string) config('thenews.entries.retention_days'))
                     ->helperText(__('Empty uses the default. Starred and read-later articles are always kept.')),
+                self::expirySelect(__('Empty uses the folder or your default.')),
                 Select::make('view_mode')
                     ->label(__('View'))
                     ->placeholder(__('Default'))
@@ -40,6 +42,19 @@ class SubscriptionForm
                     ]),
             ])
             ->columns(1);
+    }
+
+    /**
+     * Unread articles are marked as read after this many hours; shared with the folder form.
+     */
+    public static function expirySelect(string $inheritHint): Select
+    {
+        return Select::make('expire_hours')
+            ->label(__('Unread articles expire after'))
+            ->placeholder(__('Default'))
+            ->options(ExpiryOptions::withNever())
+            ->in(ExpiryOptions::allowed())
+            ->helperText(__('Expired articles are marked as read. Starred and read-later articles never expire.').' '.$inheritHint);
     }
 
     public static function folderSelect(): Select

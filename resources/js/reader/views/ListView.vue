@@ -6,6 +6,7 @@ import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { Button } from '@/components/ui/button';
 import type { EntryView, ViewMode } from '../api/types';
+import DigestCard from '../components/DigestCard.vue';
 import EntryList from '../components/EntryList.vue';
 import ListMenu from '../components/ListMenu.vue';
 import SplitLayout from '../components/SplitLayout.vue';
@@ -76,18 +77,21 @@ const count = computed(() => {
         case 'later':
             return navigation.counts.read_later;
         default:
-            return navigation.unreadForScope(scope.value);
+            // Folders set to a dot show no number in the header either.
+            return navigation.showsDot(scope.value)
+                ? 0
+                : navigation.unreadForScope(scope.value);
     }
 });
 
 useTitle(
-    computed(() => (title.value ? `${title.value} · the-news` : 'the-news')),
+    computed(() => (title.value ? `${title.value} · The News` : 'The News')),
 );
 
 // Route changes inside the same list (opening an article) keep the list as it is.
 watch(scope, (next) => void entries.open(next), { immediate: true });
 watch(
-    () => ui.order,
+    () => [ui.order, ui.importantOnly],
     () => void entries.open(scope.value, true),
 );
 
@@ -146,9 +150,17 @@ async function refresh(): Promise<void> {
                     }"
                 />
             </Button>
-            <ListMenu :can-show-read="canShowRead" :feed-id="scope.feed_id" />
+            <ListMenu
+                :can-show-read="canShowRead"
+                :feed-id="scope.feed_id"
+                :folder-id="scope.folder_id"
+            />
         </template>
 
-        <EntryList class="flex-1" :mode="viewMode" />
+        <EntryList class="flex-1" :mode="viewMode">
+            <template v-if="scope.folder_id !== undefined" #before>
+                <DigestCard :folder-id="scope.folder_id" />
+            </template>
+        </EntryList>
     </SplitLayout>
 </template>

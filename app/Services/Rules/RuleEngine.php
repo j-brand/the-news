@@ -5,6 +5,7 @@ namespace App\Services\Rules;
 use App\Enums\RuleKind;
 use App\Models\Rule;
 use App\Services\Rules\Actions\RuleAction;
+use Closure;
 use Illuminate\Support\Collection;
 
 /**
@@ -17,8 +18,11 @@ class RuleEngine
 
     /**
      * @param  Collection<int, Rule>  $rules  enabled rules, already ordered
+     * @param  (Closure(Rule): bool)|null  $applies  which matching rules take effect; the others
+     *                                               still end the run with "stop processing"
+     *                                               (re-run after Claude's rating)
      */
-    public function run(Collection $rules, EntryFacts $facts, RuleOutcome $outcome): void
+    public function run(Collection $rules, EntryFacts $facts, RuleOutcome $outcome, ?Closure $applies = null): void
     {
         foreach ($rules as $rule) {
             if ($outcome->hidden) {
@@ -29,8 +33,10 @@ class RuleEngine
                 continue;
             }
 
-            $outcome->matchedRuleIds[] = $rule->id;
-            $this->applyActions($rule, $outcome);
+            if ($applies === null || $applies($rule)) {
+                $outcome->matchedRuleIds[] = $rule->id;
+                $this->applyActions($rule, $outcome);
+            }
 
             if ($rule->stop_processing) {
                 return;

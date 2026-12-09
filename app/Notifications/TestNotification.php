@@ -30,13 +30,13 @@ class TestNotification extends Notification
     {
         return (new WebPushMessage)
             ->title(__('Test notification'))
-            ->body(__('Notifications from the-news arrive on this device.'))
+            ->body(__('Notifications from The News arrive on this device.'))
             ->icon('/icons/icon-192.png')
             ->data(['url' => '/r/unread']);
     }
 
     public function toTelegram(object $notifiable): TelegramMessage
     {
-        return TelegramMessage::create(__('Test message from the-news: Telegram notifications work.'));
+        return TelegramMessage::create(__('Test message from The News: Telegram notifications work.'));
     }
 }

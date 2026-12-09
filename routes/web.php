@@ -22,6 +22,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('bootstrap', BootstrapController::class)->name('bootstrap');
         Route::get('entries', [EntryController::class, 'index'])->name('entries.index');
         Route::get('entries/{entryId}', [EntryController::class, 'show'])->whereNumber('entryId')->name('entries.show');
+        Route::get('entries/{entryId}/duplicates', [EntryController::class, 'duplicates'])->whereNumber('entryId')->name('entries.duplicates');
         Route::post('entries/batch', [EntryController::class, 'batch'])->name('entries.batch');
         Route::post('entries/{entryId}/fulltext', [EntryController::class, 'fullText'])->whereNumber('entryId')->name('entries.fulltext');
         Route::post('mutations', MutationController::class)->name('mutations');
@@ -34,6 +35,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('subscriptions/{subscriptionId}', [SubscriptionController::class, 'update'])->whereNumber('subscriptionId')->name('subscriptions.update');
         Route::delete('subscriptions/{subscriptionId}', [SubscriptionController::class, 'destroy'])->whereNumber('subscriptionId')->name('subscriptions.destroy');
         Route::post('folders', [FolderController::class, 'store'])->name('folders.store');
+        Route::patch('folders/{folderId}', [FolderController::class, 'update'])->whereNumber('folderId')->name('folders.update');
         Route::post('push-subscriptions', [PushSubscriptionController::class, 'store'])->name('push-subscriptions.store');
         Route::delete('push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('push-subscriptions.destroy');
     });

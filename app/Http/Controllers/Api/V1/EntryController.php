@@ -14,6 +14,7 @@ use App\Services\Reader\EntryQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 class EntryController extends Controller
 {
@@ -29,15 +30,21 @@ class EntryController extends Controller
         $user = $request->user();
 
         $highWaterMark = $this->entries->highWaterMark();
+        $query = $this->entries->scope(
+            $user,
+            $request->view(),
+            $request->integer('feed_id') ?: null,
+            $request->integer('folder_id') ?: null,
+            $request->integer('saved_search_id') ?: null,
+            $request->integer('tag_id') ?: null,
+        );
+
+        if ($request->filled('min_relevance')) {
+            $this->entries->important($query, $request->integer('min_relevance'));
+        }
+
         $page = $this->entries->page(
-            $this->entries->scope(
-                $user,
-                $request->view(),
-                $request->integer('feed_id') ?: null,
-                $request->integer('folder_id') ?: null,
-                $request->integer('saved_search_id') ?: null,
-                $request->integer('tag_id') ?: null,
-            ),
+            $query,
             $request->oldestFirst(),
             $request->cursor(),
             $request->limit(),
@@ -62,6 +69,42 @@ class EntryController extends Controller
             ->firstOrFail();
 
         return new EntryDetailResource($userEntry);
+    }
+
+    /**
+     * Other articles with the same news that were treated as duplicates of
+     * this one ("also at"), as links to the originals. Online only.
+     */
+    public function duplicates(Request $request, int $entryId): JsonResponse
+    {
+        $userId = $request->user()?->id;
+
+        $rows = DB::table('user_entries')
+            ->join('entries', 'entries.id', '=', 'user_entries.entry_id')
+            ->leftJoin('subscriptions', function ($join) use ($userId): void {
+                $join->on('subscriptions.feed_id', '=', 'user_entries.feed_id')
+                    ->where('subscriptions.user_id', '=', $userId);
+            })
+            ->leftJoin('feeds', 'feeds.id', '=', 'user_entries.feed_id')
+            ->where('user_entries.user_id', $userId)
+            ->where('user_entries.duplicate_of_entry_id', $entryId)
+            ->orderBy('user_entries.created_at')
+            ->limit(20)
+            ->get([
+                'user_entries.entry_id',
+                'user_entries.feed_id',
+                'entries.title',
+                'entries.url',
+                DB::raw("coalesce(nullif(subscriptions.title_override, ''), feeds.title) as feed_title"),
+            ]);
+
+        return response()->json(['data' => $rows->map(fn (object $row): array => [
+            'entry_id' => (int) $row->entry_id,
+            'feed_id' => (int) $row->feed_id,
+            'feed_title' => $row->feed_title,
+            'title' => $row->title,
+            'url' => $row->url,
+        ])]);
     }
 
     /**

@@ -9,6 +9,7 @@ import {
     Plus,
     Monitor,
     Moon,
+    Newspaper,
     Rss,
     Search,
     Settings2,
@@ -38,6 +39,13 @@ const emit = defineEmits<{ navigate: [] }>();
 const navigation = useNavigationStore();
 const ui = useUiStore();
 const sync = useSyncStore();
+
+/** A briefing this device has not marked as done. */
+function hasNewDigest(folderId: number): boolean {
+    const digest = navigation.digestForFolder(folderId);
+
+    return digest !== undefined && !ui.dismissedDigests.includes(digest.id);
+}
 const { appearance, updateAppearance } = useAppearance();
 
 const nextAppearance = computed(
@@ -95,7 +103,7 @@ async function logOut(): Promise<void> {
         >
             <AppLogoIcon class="size-7" />
             <span class="text-[15px] font-semibold tracking-tight">
-                the<span class="text-primary">-</span>news
+                The News
             </span>
         </div>
         <div class="flex-1 overflow-y-auto px-2 py-3">
@@ -231,8 +239,17 @@ async function logOut(): Promise<void> {
                         }"
                         :label="folder.name"
                         :count="navigation.unreadForFolder(folder.id)"
+                        :dot="navigation.folderUsesDot(folder.id)"
                         @navigate="emit('navigate')"
-                    />
+                    >
+                        <template v-if="hasNewDigest(folder.id)" #after>
+                            <Newspaper
+                                class="size-3.5 shrink-0 text-primary"
+                                :aria-label="$t('New briefing')"
+                                role="img"
+                            />
+                        </template>
+                    </DrawerLink>
                 </div>
                 <div
                     v-if="!ui.collapsedFolders.includes(folder.id)"
@@ -250,6 +267,7 @@ async function logOut(): Promise<void> {
                         :label="subscription.title"
                         :icon-url="subscription.icon_url"
                         :count="navigation.unreadForFeed(subscription.feed_id)"
+                        :dot="navigation.folderUsesDot(folder.id)"
                         :muted="subscription.health === 'dead'"
                         @navigate="emit('navigate')"
                     >

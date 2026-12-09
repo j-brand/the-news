@@ -1,4 +1,4 @@
-# the-news is a private reader: no search engine, no crawler. Every response also sends
+# The News is a private reader: no search engine, no crawler. Every response also sends
 # "X-Robots-Tag: noindex, nofollow".
 User-agent: *
 Disallow: /

@@ -16,6 +16,13 @@ class ConditionEvaluator
 
     public const array ID_OPERATORS = ['in', 'not_in'];
 
+    /** Set by Claude after delivery (see EntryEnricher); rules using them run afterwards. */
+    public const array AI_FIELDS = ['relevance', 'topic'];
+
+    public const array RELEVANCE_OPERATORS = ['gte', 'lte', 'equals'];
+
+    public const array TOPIC_OPERATORS = ['in', 'not_in'];
+
     /**
      * @param  array{match?: string, groups?: list<array{match?: string, conditions?: list<array{field?: string, operator?: string, value?: mixed}>}>}  $tree
      */
@@ -41,6 +48,25 @@ class ConditionEvaluator
         $field = $condition['field'] ?? '';
         $operator = $condition['operator'] ?? '';
         $value = $condition['value'] ?? null;
+
+        if ($field === 'relevance') {
+            return $this->relevance($operator, $value, $facts->relevance);
+        }
+
+        if ($field === 'topic') {
+            // Not rated (yet): neither "is one of" nor "is none of" applies.
+            if ($facts->topic === null) {
+                return false;
+            }
+
+            $found = in_array(mb_strtolower($facts->topic), self::list($value), true);
+
+            return match ($operator) {
+                'in' => $found,
+                'not_in' => ! $found,
+                default => false,
+            };
+        }
 
         if (in_array($field, self::ID_FIELDS, true)) {
             $id = $field === 'feed' ? $facts->feedId : $facts->folderId;
@@ -85,6 +111,40 @@ class ConditionEvaluator
             'equals' => $text === $needle,
             'starts_with' => str_starts_with($text, $needle),
             'ends_with' => str_ends_with($text, $needle),
+            default => false,
+        };
+    }
+
+    /**
+     * Whether a condition tree looks at a field set by Claude.
+     *
+     * @param  array{match?: string, groups?: list<array{match?: string, conditions?: list<array{field?: string, operator?: string, value?: mixed}>}>}  $tree
+     */
+    public static function usesAiFields(array $tree): bool
+    {
+        foreach ($tree['groups'] ?? [] as $group) {
+            foreach ($group['conditions'] ?? [] as $condition) {
+                if (in_array($condition['field'] ?? null, self::AI_FIELDS, true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function relevance(string $operator, mixed $value, ?int $relevance): bool
+    {
+        if ($relevance === null || ! is_numeric($value)) {
+            return false;
+        }
+
+        $threshold = (int) $value;
+
+        return match ($operator) {
+            'gte' => $relevance >= $threshold,
+            'lte' => $relevance <= $threshold,
+            'equals' => $relevance === $threshold,
             default => false,
         };
     }

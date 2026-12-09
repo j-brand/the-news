@@ -20,6 +20,7 @@ class FolderResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'position' => $this->position,
+            'unread_indicator' => $this->unread_indicator->value,
         ];
     }
 }

@@ -54,6 +54,8 @@ watchEffect(() => {
             </Button>
         </div>
 
+        <slot name="before" />
+
         <div :class="{ 'space-y-3 p-3': mode === 'cards' }">
             <EntryRow
                 v-for="entry in entries.entries"
