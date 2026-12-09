@@ -6,11 +6,14 @@ use App\Filament\Resources\SavedSearches\Pages\ListSavedSearches;
 use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
 use App\Filament\Resources\Tags\Pages\ListTags;
 use App\Jobs\FetchFeedJob;
+use App\Models\Feed;
 use App\Models\Folder;
 use App\Models\SavedSearch;
 use App\Models\Subscription;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Feeds\CandidateToken;
+use App\Services\Feeds\Discovery\DiscoveredFeed;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -54,7 +57,7 @@ test('the add feed wizard discovers and subscribes', function () {
         ->fillForm(['input' => 'https://blog.example.com/'])
         ->goToNextWizardStep()
         ->assertHasNoFormErrors()
-        ->assertSchemaStateSet(fn (array $state) => expect($state['candidates'][$state['feed_key']]['url'])->toBe('https://blog.example.com/feed.xml'))
+        ->assertSchemaStateSet(fn (array $state) => expect($state['candidates'][$state['feed_key']]['hint'])->toBe('https://blog.example.com/feed.xml'))
         ->fillForm(['folder_id' => $folder->id, 'title_override' => 'Mein Blog'])
         ->callMountedAction()
         ->assertHasNoFormErrors();
@@ -77,6 +80,26 @@ test('the wizard stays on the first step when nothing is found', function () {
 
     expect($this->user->subscriptions()->count())->toBe(0);
 });
+
+test('the wizard only subscribes candidates the server found for this user', function (Closure $forge) {
+    $savedLinks = Feed::savedLinksOf(User::factory()->create());
+    Http::fake(['https://blog.example.com/' => Http::response(fixtureBody('html/blog.html'))]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->mountAction('addFeed')
+        ->fillForm(['input' => 'https://blog.example.com/'])
+        ->goToNextWizardStep()
+        ->fillForm(['candidates' => ['forged' => $forge($savedLinks)], 'feed_key' => 'forged'])
+        ->callMountedAction()
+        ->assertNotified(__('Please search for the feed again.'));
+
+    expect($this->user->subscriptions()->count())->toBe(0);
+})->with([
+    'candidate without token' => [fn (Feed $savedLinks) => ['url' => $savedLinks->url, 'type' => 'rss']],
+    'token of another user' => [fn (Feed $savedLinks) => [
+        'token' => app(CandidateToken::class)->issue(new DiscoveredFeed($savedLinks->url), User::findOrFail($savedLinks->subscriptions()->value('user_id'))),
+    ]],
+]);
 
 test('a search term in the wizard offers feed search results', function () {
     Http::fake(['https://cloud.feedly.com/v3/search/feeds*' => Http::response(fixtureBody('feedly/search-heise.json'))]);

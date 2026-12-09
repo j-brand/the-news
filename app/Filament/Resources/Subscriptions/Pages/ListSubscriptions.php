@@ -10,6 +10,7 @@ use App\Filament\Resources\Subscriptions\Schemas\SubscriptionForm;
 use App\Filament\Resources\Subscriptions\SubscriptionResource;
 use App\Models\Folder;
 use App\Models\User;
+use App\Services\Feeds\CandidateToken;
 use App\Services\Feeds\Discovery\DiscoveredFeed;
 use App\Services\Feeds\Discovery\FeedSearch;
 use App\Services\Feeds\Discovery\FeedSearchException;
@@ -72,7 +73,7 @@ class ListSubscriptions extends ListRecords
                             ->maxLength(2000),
                         Hidden::make('candidates'),
                     ])
-                    ->afterValidation(function (Get $get, Set $set, SourceResolverChain $resolvers): void {
+                    ->afterValidation(function (Get $get, Set $set, SourceResolverChain $resolvers, CandidateToken $tokens): void {
                         /** @var User $user */
                         $user = auth()->user();
                         $input = (string) $get('input');
@@ -107,9 +108,13 @@ class ListSubscriptions extends ListRecords
                             throw new Halt;
                         }
 
+                        // The form state comes back from the browser: only the
+                        // signed token decides what gets subscribed, label and
+                        // hint are for display.
                         $set('candidates', collect($found)
                             ->mapWithKeys(fn (DiscoveredFeed $feed) => [$feed->key() => [
-                                ...$feed->toArray(),
+                                'token' => $tokens->issue($feed, $user),
+                                'label' => $feed->title ?? $feed->url,
                                 'hint' => self::candidateHint($feed),
                             ]])
                             ->all());
@@ -120,10 +125,10 @@ class ListSubscriptions extends ListRecords
                         Radio::make('feed_key')
                             ->label(__('Feed'))
                             ->options(fn (Get $get): array => collect((array) $get('candidates'))
-                                ->map(fn (array $candidate) => $candidate['title'] ?? $candidate['url'])
+                                ->map(fn (mixed $candidate) => (string) data_get($candidate, 'label'))
                                 ->all())
                             ->descriptions(fn (Get $get): array => collect((array) $get('candidates'))
-                                ->map(fn (array $candidate) => $candidate['hint'] ?? $candidate['url'])
+                                ->map(fn (mixed $candidate) => (string) data_get($candidate, 'hint'))
                                 ->all())
                             ->required(),
                         SubscriptionForm::folderSelect(),
@@ -132,14 +137,22 @@ class ListSubscriptions extends ListRecords
                             ->maxLength(250),
                     ]),
             ])
-            ->action(function (array $data, SubscribeToFeed $subscribe): void {
+            ->action(function (array $data, SubscribeToFeed $subscribe, CandidateToken $tokens): void {
                 /** @var User $user */
                 $user = auth()->user();
+                $token = data_get($data, ['candidates', (string) ($data['feed_key'] ?? ''), 'token']);
+                $candidate = is_string($token) ? $tokens->verify($token, $user) : null;
+
+                if ($candidate === null) {
+                    Notification::make()->danger()->title(__('Please search for the feed again.'))->send();
+
+                    throw new Halt;
+                }
+
                 $folder = filled($data['folder_id'] ?? null)
                     ? Folder::query()->where('user_id', $user->id)->whereKey((int) $data['folder_id'])->first()
                     : null;
 
-                $candidate = DiscoveredFeed::fromArray($data['candidates'][$data['feed_key']]);
                 $subscription = $subscribe->handle(
                     $user,
                     $candidate->url,

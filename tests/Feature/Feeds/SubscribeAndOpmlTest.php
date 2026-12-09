@@ -3,6 +3,7 @@
 use App\Actions\Feeds\ExportOpml;
 use App\Actions\Feeds\ImportOpml;
 use App\Actions\Feeds\SubscribeToFeed;
+use App\Enums\FeedType;
 use App\Jobs\FetchFeedJob;
 use App\Models\Entry;
 use App\Models\Feed;
@@ -42,6 +43,19 @@ test('subscribing twice is idempotent', function () {
 
     expect($user->subscriptions()->count())->toBe(1);
 });
+
+test('internal feeds cannot be subscribed', function (Closure $input) {
+    $savedLinks = Feed::savedLinksOf(User::factory()->create());
+    $user = User::factory()->create();
+    [$url, $type] = $input($savedLinks);
+
+    expect(fn () => app(SubscribeToFeed::class)->handle($user, $url, type: $type))
+        ->toThrow(InvalidArgumentException::class);
+    expect($user->subscriptions()->count())->toBe(0);
+})->with([
+    'saved links of another user' => [fn (Feed $savedLinks) => [$savedLinks->url, FeedType::Rss]],
+    'saved links type' => [fn () => ['https://example.com/feed', FeedType::Saved]],
+]);
 
 test('opml import creates top-level folders and flattens nesting', function () {
     $user = User::factory()->create();

@@ -9,6 +9,8 @@ use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Ingest\EntryIngestor;
+use App\Support\Url;
+use InvalidArgumentException;
 
 class SubscribeToFeed
 {
@@ -18,7 +20,12 @@ class SubscribeToFeed
      * Subscribe the user to a feed URL (already discovered/resolved). Reuses the
      * global feed if someone else follows it already.
      *
+     * Only fetchable http(s) feeds: internal ones such as a user's saved links
+     * (`the-news:saved:<id>`) are never reachable from here.
+     *
      * @param  array<string, mixed>  $sourceConfig
+     *
+     * @throws InvalidArgumentException
      */
     public function handle(
         User $user,
@@ -28,6 +35,10 @@ class SubscribeToFeed
         FeedType $type = FeedType::Rss,
         array $sourceConfig = [],
     ): Subscription {
+        if (! Url::isHttp($url) || $type === FeedType::Saved) {
+            throw new InvalidArgumentException("Not a subscribable feed: {$url}");
+        }
+
         $feed = Feed::query()->firstOrCreate(
             ['url_hash' => Feed::hashFor($url, $sourceConfig)],
             ['url' => $url, 'type' => $type, 'source_config' => $sourceConfig, 'title' => $title],
