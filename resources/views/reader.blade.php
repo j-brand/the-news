@@ -3,8 +3,8 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-        <meta name="theme-color" content="#0f1315" media="(prefers-color-scheme: dark)">
+        <meta name="theme-color" content="#FAF8F2" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#12110D" media="(prefers-color-scheme: dark)">
 
         {{-- Apply dark mode before first paint (same logic as app.blade.php) --}}
         <script nonce="{{ Vite::cspNonce() }}">
@@ -19,11 +19,11 @@
 
         <style>
             html {
-                background-color: oklch(1 0 0);
+                background-color: #FAF8F2;
             }
 
             html.dark {
-                background-color: #0f1315;
+                background-color: #12110D;
             }
         </style>
 

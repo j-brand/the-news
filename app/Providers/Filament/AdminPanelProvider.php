@@ -18,6 +18,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Illuminate\View\View;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -30,8 +31,13 @@ class AdminPanelProvider extends PanelProvider
             // No Filament login: unauthenticated requests fall through to Fortify's
             // `login` route, so password, 2FA and passkeys live in one place.
             ->brandName('the-news')
+            ->brandLogo(fn (): View => view('filament.brand'))
+            ->darkModeBrandLogo(fn (): View => view('filament.brand', ['dark' => true]))
+            ->brandLogoHeight('2rem')
+            ->favicon(asset('icons/icon.svg'))
             ->colors([
-                'primary' => Color::Teal,
+                'primary' => '#D9A521',
+                'gray' => Color::Stone,
             ])
             ->darkMode()
             ->sidebarCollapsibleOnDesktop()

@@ -1,29 +1,63 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from 'vue';
+/**
+ * Mushroom mark in Ink & Gold. `auto` follows the color scheme; `light` and
+ * `dark` pin the variant for surfaces with a fixed background.
+ */
+const { variant = 'auto' } = defineProps<{
+    variant?: 'auto' | 'light' | 'dark';
+}>();
 
-defineOptions({
-    inheritAttrs: false,
-});
-
-type Props = {
-    className?: HTMLAttributes['class'];
-};
-
-defineProps<Props>();
+/** Facets with their fill on light and on dark backgrounds. */
+const facets = [
+    {
+        points: '96,110 78,101 78,150 96,158',
+        light: '#F2EEE6',
+        dark: '#E8EDE7',
+    },
+    {
+        points: '96,110 114,101 114,150 96,158',
+        light: '#D2CCC0',
+        dark: '#B9B1A2',
+    },
+    { points: '20,42 96,80 96,108 4,62', light: '#1A1813', dark: '#2C2921' },
+    { points: '96,80 172,42 188,62 96,108', light: '#12110D', dark: '#232118' },
+    { points: '4,62 96,108 96,115 4,69', light: '#D9A521', dark: '#E8C24E' },
+    {
+        points: '96,108 188,62 188,69 96,115',
+        light: '#8A6A12',
+        dark: '#D9A521',
+    },
+    { points: '96,26 20,42 96,4', light: '#57534A', dark: '#938D80' },
+    { points: '96,26 96,4 172,42', light: '#38342B', dark: '#6F695D' },
+    { points: '96,26 20,42 96,80', light: '#2C2921', dark: '#57534A' },
+    { points: '96,26 96,80 172,42', light: '#232118', dark: '#38342B' },
+];
 </script>
 
 <template>
     <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 40 42"
-        :class="className"
-        v-bind="$attrs"
+        viewBox="0 0 192 162"
+        aria-hidden="true"
+        :class="['app-logo-mark', `app-logo-mark-${variant}`]"
     >
-        <path
-            fill="currentColor"
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M17.2 5.633 8.6.855 0 5.633v26.51l16.2 9 16.2-9v-8.442l7.6-4.223V9.856l-8.6-4.777-8.6 4.777V18.3l-5.6 3.111V5.633ZM38 18.301l-5.6 3.11v-6.157l5.6-3.11V18.3Zm-1.06-7.856-5.54 3.078-5.54-3.079 5.54-3.078 5.54 3.079ZM24.8 18.3v-6.157l5.6 3.111v6.158L24.8 18.3Zm-1 1.732 5.54 3.078-13.14 7.302-5.54-3.078 13.14-7.3v-.002Zm-16.2 7.89 7.6 4.222V38.3L2 30.966V7.92l5.6 3.111v16.892ZM8.6 9.3 3.06 6.222 8.6 3.143l5.54 3.08L8.6 9.3Zm21.8 15.51-13.2 7.334V38.3l13.2-7.334v-6.156ZM9.6 11.034l5.6-3.11v14.6l-5.6 3.11v-14.6Z"
+        <polygon
+            v-for="facet in facets"
+            :key="facet.points"
+            :points="facet.points"
+            :style="{ '--light': facet.light, '--dark': facet.dark }"
         />
     </svg>
 </template>
+
+<style>
+/* Not scoped: the dark variant hangs off the .dark class on <html>. */
+.app-logo-mark polygon {
+    fill: var(--light);
+}
+
+.app-logo-mark-dark polygon,
+.dark .app-logo-mark-auto polygon {
+    fill: var(--dark);
+}
+</style>

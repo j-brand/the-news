@@ -23,6 +23,12 @@ import { flushOutbox } from './reader/sync/outbox';
 declare const self: ServiceWorkerGlobalScope;
 
 const SHELL_CACHE = 'reader-shell';
+/**
+ * Icons and the web manifest, cache-first. Bump the version when they change
+ * (new logo), otherwise installed clients keep serving the old files.
+ */
+const STATIC_CACHE = 'static-v2';
+const OUTDATED_STATIC_CACHES = ['static'];
 /** Every reader route gets the same shell, so one cached copy serves all. */
 const SHELL_URL = '/r/unread';
 const NETWORK_TIMEOUT_MS = 3000;
@@ -35,7 +41,13 @@ cleanupOutdatedCaches();
 self.addEventListener('install', () => void self.skipWaiting());
 self.addEventListener('activate', (event) => {
     // A new build references new assets: refresh the shell right away.
-    event.waitUntil(Promise.all([self.clients.claim(), refreshShell()]));
+    event.waitUntil(
+        Promise.all([
+            self.clients.claim(),
+            refreshShell(),
+            ...OUTDATED_STATIC_CACHES.map((name) => caches.delete(name)),
+        ]),
+    );
 });
 
 function isReaderPath(pathname: string): boolean {
@@ -133,7 +145,7 @@ registerRoute(
         url.pathname.startsWith('/favicon') ||
         url.pathname === '/manifest.webmanifest',
     new CacheFirst({
-        cacheName: 'static',
+        cacheName: STATIC_CACHE,
         plugins: [new ExpirationPlugin({ maxEntries: 20 })],
     }),
 );

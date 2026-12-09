@@ -1,10 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <rect width="512" height="512" rx="112" fill="#111827"/>
-    <rect x="112" y="120" width="288" height="272" rx="28" fill="#f9fafb"/>
-    <rect x="148" y="160" width="216" height="40" rx="10" fill="#111827"/>
-    <rect x="148" y="228" width="96" height="16" rx="8" fill="#9ca3af"/>
-    <rect x="148" y="260" width="96" height="16" rx="8" fill="#9ca3af"/>
-    <rect x="148" y="292" width="96" height="16" rx="8" fill="#9ca3af"/>
-    <rect x="268" y="228" width="96" height="80" rx="12" fill="#f59e0b"/>
-    <rect x="148" y="336" width="216" height="16" rx="8" fill="#9ca3af"/>
+    <!-- Mushroom mark, Ink & Gold (dark). -->
+    <rect width="512" height="512" rx="112" fill="#12110D"/>
+    <g transform="translate(64 94) scale(2)">
+    <polygon points="96,110 78,101 78,150 96,158" fill="#E8EDE7"/>
+    <polygon points="96,110 114,101 114,150 96,158" fill="#B9B1A2"/>
+    <polygon points="20,42 96,80 96,108 4,62" fill="#2C2921"/>
+    <polygon points="96,80 172,42 188,62 96,108" fill="#232118"/>
+    <polygon points="4,62 96,108 96,115 4,69" fill="#E8C24E"/>
+    <polygon points="96,108 188,62 188,69 96,115" fill="#D9A521"/>
+    <polygon points="96,26 20,42 96,4" fill="#938D80"/>
+    <polygon points="96,26 96,4 172,42" fill="#6F695D"/>
+    <polygon points="96,26 20,42 96,80" fill="#57534A"/>
+    <polygon points="96,26 96,80 172,42" fill="#38342B"/>
+    </g>
 </svg>

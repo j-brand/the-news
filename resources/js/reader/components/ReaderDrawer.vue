@@ -20,6 +20,7 @@ import {
 import { trans } from 'laravel-vue-i18n';
 import { toast } from 'vue-sonner';
 import { computed } from 'vue';
+import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { useAppearance } from '@/composables/useAppearance';
 import { home } from '@/routes';
 import { edit as profileEdit } from '@/routes/profile';
@@ -92,7 +93,7 @@ async function logOut(): Promise<void> {
         <div
             class="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-5"
         >
-            <img src="/icons/icon.svg" alt="" class="size-6 rounded-md" />
+            <AppLogoIcon class="size-7" />
             <span class="text-[15px] font-semibold tracking-tight">
                 the<span class="text-primary">-</span>news
             </span>
