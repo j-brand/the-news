@@ -150,6 +150,16 @@ export type DuplicateLink = {
 export type EntryDetail = Entry & {
     content_html: string | null;
     has_full_text: boolean;
+    /** Podcast episode (first audio enclosure); missing from servers before the player. */
+    audio?: EpisodeAudio | null;
+};
+
+/** An audio enclosure, streamed from its host (always https). */
+export type EpisodeAudio = {
+    url: string;
+    type: string | null;
+    /** File size in bytes, as the feed states it. */
+    length: number | null;
 };
 
 export type EntryPage = {

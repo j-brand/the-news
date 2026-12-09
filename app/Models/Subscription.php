@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\FetchFeedJob;
 use Database\Factories\SubscriptionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -40,6 +41,15 @@ class Subscription extends Model
         'position' => 0,
     ];
 
+    protected static function booted(): void
+    {
+        static::updated(function (Subscription $subscription): void {
+            if ($subscription->keepsLongerThanBefore()) {
+                $subscription->refetchArchive();
+            }
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -75,6 +85,30 @@ class Subscription extends Model
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);
+    }
+
+    /**
+     * Whether the retention just grew beyond what was kept before (empty meant the app default).
+     */
+    private function keepsLongerThanBefore(): bool
+    {
+        if (! $this->wasChanged('retention_days') || $this->retention_days === null) {
+            return false;
+        }
+
+        $before = $this->getOriginal('retention_days') ?? (int) config('thenews.entries.retention_days');
+
+        return $this->retention_days > $before;
+    }
+
+    /**
+     * Fetches the feed again without the conditional headers, so items older than the
+     * previous retention that the feed still lists are imported (see EntryIngestor).
+     */
+    private function refetchArchive(): void
+    {
+        $this->feed->forceFill(['etag' => null, 'last_modified' => null, 'next_check_at' => now()])->save();
+        FetchFeedJob::dispatch($this->feed_id);
     }
 
     public function displayTitle(): string

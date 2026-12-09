@@ -8,7 +8,10 @@ import {
     CircleCheck,
     ExternalLink,
     FileText,
+    Headphones,
     LoaderCircle,
+    Pause,
+    Play,
     Share2,
     Star,
 } from '@lucide/vue';
@@ -26,10 +29,12 @@ import TagEditor from '../components/TagEditor.vue';
 import { db } from '../db/schema';
 import { displayHtml, readingMinutes } from '../lib/content';
 import { highlightHtml, queryTerms, SEARCH_TERM_COLOR } from '../lib/highlight';
+import { formatDuration } from '../lib/player';
 import { formatLong } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
+import { usePlayerStore } from '../stores/player';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
 
@@ -39,6 +44,7 @@ const entries = useEntriesStore();
 const navigation = useNavigationStore();
 const sync = useSyncStore();
 const ui = useUiStore();
+const player = usePlayerStore();
 
 const entryId = computed(() => Number(route.params.entryId));
 const detail = ref<EntryDetail | null>(null);
@@ -96,6 +102,41 @@ async function loadFullText(): Promise<void> {
     } finally {
         loadingFullText.value = false;
     }
+}
+
+/** Podcast episode of the entry; plays in the bar at the bottom. */
+const audio = computed(() => detail.value?.audio ?? null);
+const isCurrentEpisode = computed(
+    () => player.episode?.entry_id === entryId.value,
+);
+const resumeAt = computed(() => player.resumeAt(entryId.value));
+const audioSize = computed(() =>
+    audio.value?.length
+        ? `${Math.round(audio.value.length / 1_000_000)} MB`
+        : null,
+);
+
+function playEpisode(): void {
+    if (!audio.value || !entry.value) {
+        return;
+    }
+
+    if (isCurrentEpisode.value) {
+        player.toggle();
+
+        return;
+    }
+
+    void player.play({
+        entry_id: entry.value.id,
+        feed_id: entry.value.feed_id,
+        title: entry.value.title ?? trans('(no title)'),
+        feed_title: feedTitle.value,
+        url: audio.value.url,
+        artwork:
+            navigation.subscriptionForFeed(entry.value.feed_id)?.icon_url ??
+            entry.value.thumbnail_url,
+    });
 }
 
 const minutes = computed(() =>
@@ -445,6 +486,52 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                     </template>
                 </p>
                 <TagEditor :entry="entry" />
+
+                <div
+                    v-if="audio"
+                    class="mt-6 flex items-center gap-3 rounded-lg border border-border p-3"
+                >
+                    <Button
+                        size="icon"
+                        class="shrink-0 rounded-full"
+                        :aria-label="
+                            isCurrentEpisode && player.playing
+                                ? $t('Pause')
+                                : $t('Play episode')
+                        "
+                        @click="playEpisode"
+                    >
+                        <Pause v-if="isCurrentEpisode && player.playing" />
+                        <Play v-else />
+                    </Button>
+                    <div class="min-w-0 text-sm">
+                        <div class="font-medium">
+                            <template v-if="isCurrentEpisode && player.playing">
+                                {{ $t('Playing') }}
+                            </template>
+                            <template v-else-if="resumeAt">
+                                {{
+                                    $t('Continue at :time', {
+                                        time: formatDuration(resumeAt),
+                                    })
+                                }}
+                            </template>
+                            <template v-else>{{ $t('Play episode') }}</template>
+                        </div>
+                        <div
+                            class="flex items-center gap-1 text-muted-foreground"
+                        >
+                            <Headphones class="size-3.5" />
+                            {{ $t('Podcast episode') }}
+                            <template v-if="audioSize">
+                                · {{ audioSize }}</template
+                            >
+                            <template v-if="!sync.online">
+                                · {{ $t('needs a connection') }}</template
+                            >
+                        </div>
+                    </div>
+                </div>
 
                 <div v-if="loading && !detail" class="mt-6 space-y-3">
                     <Skeleton class="h-4 w-full" />

@@ -770,5 +770,19 @@
     "Read the whole briefing": "Ganzes Lagebild lesen",
     "This briefing is no longer available.": "Dieses Lagebild ist nicht mehr verfügbar.",
     "Claude rates new articles from 0 (not interesting) to 3 (important) against this text and uses it for the digests. Write freely, a list from most to least important works well. Changes apply to articles arriving from now on.": "Claude bewertet neue Artikel daran von 0 (uninteressant) bis 3 (wichtig) und nutzt den Text auch fürs Lagebild. Schreib frei, eine Liste vom Wichtigsten zum Unwichtigen funktioniert gut. Änderungen gelten für Artikel, die ab jetzt eintreffen.",
-    "Most important:\n- local news from Leipzig\n- federal politics\nAlso important:\n- data protection, Linux, science\nNot interested:\n- sports, celebrities, stock prices": "Am wichtigsten:\n- Lokales aus Leipzig\n- Bundespolitik\nEbenfalls wichtig:\n- Datenschutz, Linux, Wissenschaft\nNicht interessiert:\n- Sport, Promis, Börsenkurse"
+    "Most important:\n- local news from Leipzig\n- federal politics\nAlso important:\n- data protection, Linux, science\nNot interested:\n- sports, celebrities, stock prices": "Am wichtigsten:\n- Lokales aus Leipzig\n- Bundespolitik\nEbenfalls wichtig:\n- Datenschutz, Linux, Wissenschaft\nNicht interessiert:\n- Sport, Promis, Börsenkurse",
+    "The episode could not be played.": "Die Folge konnte nicht abgespielt werden.",
+    "Podcast player": "Podcast-Player",
+    "Position": "Position",
+    "Back 15 seconds": "15 Sekunden zurück",
+    "Pause": "Pause",
+    "Play": "Abspielen",
+    "Forward 30 seconds": "30 Sekunden vor",
+    "Playback speed": "Wiedergabegeschwindigkeit",
+    "Close player": "Player schließen",
+    "Play episode": "Folge abspielen",
+    "Playing": "Läuft gerade",
+    "Continue at :time": "Weiter bei :time",
+    "Podcast episode": "Podcast-Folge",
+    "needs a connection": "braucht eine Verbindung"
 }

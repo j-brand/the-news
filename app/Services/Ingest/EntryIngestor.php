@@ -208,7 +208,7 @@ class EntryIngestor
 
         // Items older than the retention window would be purged right away anyway;
         // this keeps a first fetch of a full-archive feed small.
-        $oldest = $now->subDays((int) config('thenews.entries.retention_days'));
+        $oldest = $now->subDays($this->retentionDays($feed));
 
         $rows = collect();
 
@@ -261,6 +261,28 @@ class EntryIngestor
         }
 
         return $rows;
+    }
+
+    /**
+     * The longest retention among the feed's subscribers (subscription, else the user's
+     * default, as in EntryPurger), at least the app default so new subscribers can be backfilled.
+     */
+    private function retentionDays(Feed $feed): int
+    {
+        $default = (int) config('thenews.entries.retention_days');
+
+        $longest = DB::scalar(<<<'SQL'
+            SELECT max(COALESCE(
+                subscriptions.retention_days,
+                CASE WHEN users.settings->>'retention_days' ~ '^[0-9]+$' THEN (users.settings->>'retention_days')::int END,
+                ?
+            ))
+            FROM subscriptions
+            JOIN users ON users.id = subscriptions.user_id
+            WHERE subscriptions.feed_id = ?
+        SQL, [$default, $feed->id]);
+
+        return max($default, (int) $longest);
     }
 
     /**

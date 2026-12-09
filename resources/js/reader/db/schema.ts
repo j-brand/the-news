@@ -77,6 +77,19 @@ class ReaderDatabase extends Dexie {
                         entry.ai_summary ??= null;
                     }),
             );
+
+        // Podcast episodes: rows stored before the player have none (the
+        // server bumps content_rev of entries with enclosures, so they refetch).
+        this.version(4)
+            .stores({})
+            .upgrade((tx) =>
+                tx
+                    .table<StoredEntry, number>('entries')
+                    .toCollection()
+                    .modify((entry) => {
+                        entry.audio ??= null;
+                    }),
+            );
     }
 }
 

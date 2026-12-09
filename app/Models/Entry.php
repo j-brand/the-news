@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Url;
 use Database\Factories\EntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -49,6 +50,9 @@ class Entry extends Model
     /** @use HasFactory<EntryFactory> */
     use HasFactory;
 
+    /** Enclosures without a type count as audio by their file extension. */
+    private const string AUDIO_EXTENSIONS = '/\.(mp3|m4a|aac|oga|ogg|opus|flac|wav)$/i';
+
     protected $attributes = [
         'media' => '[]',
         'full_status' => 'none',
@@ -68,6 +72,38 @@ class Entry extends Model
             'full_fetched_at' => 'datetime',
             'last_seen_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The first audio enclosure (podcast episode), for the reader's player. Plain http is
+     * upgraded: the page is https, and the CSP allows media only from https hosts.
+     *
+     * @return array{url: string, type: string|null, length: int|null}|null
+     */
+    public function audio(): ?array
+    {
+        foreach ($this->media as $medium) {
+            $url = $medium['url'] ?? null;
+            $type = is_string($medium['type'] ?? null) ? strtolower($medium['type']) : null;
+
+            if (! is_string($url) || ! Url::isHttp($url)) {
+                continue;
+            }
+
+            $isAudio = $type !== null
+                ? str_starts_with($type, 'audio/')
+                : preg_match(self::AUDIO_EXTENSIONS, (string) parse_url($url, PHP_URL_PATH)) === 1;
+
+            if ($isAudio) {
+                return [
+                    'url' => (string) preg_replace('#^http://#i', 'https://', $url),
+                    'type' => $type,
+                    'length' => is_int($medium['length'] ?? null) && $medium['length'] > 0 ? $medium['length'] : null,
+                ];
+            }
+        }
+
+        return null;
     }
 
     /**

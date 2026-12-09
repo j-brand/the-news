@@ -6,7 +6,8 @@ use App\Services\Images\ImageProxy;
 use Illuminate\Http\Request;
 
 /**
- * A single entry including its (sanitized) content, images routed through the proxy.
+ * A single entry including its (sanitized) content, images routed through the proxy,
+ * and its podcast episode if it has one.
  */
 class EntryDetailResource extends EntryResource
 {
@@ -21,6 +22,8 @@ class EntryDetailResource extends EntryResource
             ...parent::toArray($request),
             'content_html' => app(ImageProxy::class)->rewriteHtml($entry->full_html ?? $entry->content_html),
             'has_full_text' => $entry->full_html !== null,
+            // Podcast episode for the player; streamed from its host, not proxied.
+            'audio' => $entry->audio(),
         ];
     }
 }

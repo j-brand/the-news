@@ -12,6 +12,7 @@ use App\Services\Feeds\FeedRefresher;
 use App\Services\Ingest\EntryIngestor;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 function refresh(Feed $feed): FetchOutcome
 {
@@ -155,6 +156,40 @@ test('items older than the retention window are skipped', function () {
     refresh($this->feed);
 
     expect(Entry::pluck('guid')->all())->toBe(['post-2']);
+});
+
+test('older items are kept when a subscriber keeps articles longer', function (string $where) {
+    config(['thenews.entries.retention_days' => 2]);
+    $this->travelTo('2026-10-22 12:00:00');
+    Http::fake(['*' => Http::response(fixtureBody('feeds/rss2.xml'))]);
+
+    if ($where === 'subscription') {
+        $this->subscription->update(['retention_days' => 3]);
+    } else {
+        $this->subscription->user->forceFill(['settings' => ['retention_days' => 3]])->save();
+    }
+
+    refresh($this->feed);
+
+    expect(Entry::pluck('guid')->sort()->values()->all())->toBe(['https://blog.example.com/?p=1', 'post-2']);
+})->with(['subscription', 'user']);
+
+test('raising a subscription\'s retention fetches the feed again without conditional headers', function () {
+    Queue::fake();
+    $this->feed->update(['etag' => '"v1"', 'last_modified' => 'Mon, 30 Nov 2026 05:00:00 GMT']);
+
+    $this->subscription->update(['retention_days' => 3650]);
+
+    Queue::assertPushed(FetchFeedJob::class, fn (FetchFeedJob $job) => $job->feedId === $this->feed->id);
+    expect($this->feed->fresh())->etag->toBeNull()->last_modified->toBeNull();
+});
+
+test('a shorter retention or another change does not fetch again', function () {
+    Queue::fake();
+    $this->subscription->update(['retention_days' => 30, 'title_override' => 'Anders']);
+    $this->subscription->update(['title_override' => 'Noch anders']);
+
+    Queue::assertNotPushed(FetchFeedJob::class);
 });
 
 test('youtube shorts are left out when the feed excludes them', function () {

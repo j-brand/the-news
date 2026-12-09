@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
 import { login } from '@/routes';
 import AddFeedDialog from './components/AddFeedDialog.vue';
+import AudioPlayer from './components/AudioPlayer.vue';
 import ReaderDrawer from './components/ReaderDrawer.vue';
 import ShortcutsDialog from './components/ShortcutsDialog.vue';
 import { useReaderShortcuts } from './lib/shortcuts';
@@ -72,6 +73,9 @@ onMounted(async () => {
                 <RouterView v-if="ready" />
             </main>
         </div>
+
+        <!-- Outside the views, so playback goes on while browsing. -->
+        <AudioPlayer />
 
         <ShortcutsDialog />
         <AddFeedDialog />
