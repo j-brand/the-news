@@ -7,6 +7,9 @@ use App\Enums\FeedType;
 final readonly class DiscoveredFeed
 {
     /**
+     * Description, website, subscribers and icon only come from the feed
+     * search; they help choose a candidate and are not stored.
+     *
      * @param  array<string, mixed>  $sourceConfig  stored on the feed (e.g. scraper selectors, shorts filter)
      */
     public function __construct(
@@ -14,6 +17,10 @@ final readonly class DiscoveredFeed
         public ?string $title = null,
         public FeedType $type = FeedType::Rss,
         public array $sourceConfig = [],
+        public ?string $description = null,
+        public ?string $website = null,
+        public ?int $subscribers = null,
+        public ?string $iconUrl = null,
     ) {}
 
     /**

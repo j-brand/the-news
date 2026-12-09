@@ -8,8 +8,11 @@ use App\Http\Resources\SubscriptionResource;
 use App\Models\User;
 use App\Services\Feeds\CandidateToken;
 use App\Services\Feeds\Discovery\DiscoveredFeed;
+use App\Services\Feeds\Discovery\FeedSearch;
+use App\Services\Feeds\Discovery\FeedSearchException;
 use App\Services\Feeds\Resolvers\SourceResolverChain;
 use App\Services\Http\HttpFetchException;
+use App\Services\Images\ImageProxy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,25 +26,39 @@ class SubscriptionController extends Controller
     public function __construct(private readonly CandidateToken $tokens) {}
 
     /**
-     * Feed candidates for a pasted address (YouTube, Mastodon, Bluesky or any site).
+     * Feed candidates for a pasted address (YouTube, Mastodon, Bluesky or any
+     * site) or for a search term (feed search, if the user allows it).
      */
-    public function discover(Request $request, SourceResolverChain $resolvers): JsonResponse
+    public function discover(Request $request, SourceResolverChain $resolvers, ImageProxy $images): JsonResponse
     {
         $input = (string) $request->validate(['input' => ['required', 'string', 'max:2000']])['input'];
         $user = $this->user($request);
 
         try {
-            $found = $resolvers->resolve($input);
+            $found = $resolvers->resolve($input, $user->feedSearchEnabled());
+        } catch (FeedSearchException $e) {
+            if (! $e->disabled) {
+                report($e);
+            }
+
+            return response()->json(['message' => $e->userMessage()], 422);
         } catch (HttpFetchException) {
             return response()->json(['message' => __('The address could not be loaded.')], 422);
         }
 
-        return response()->json(['data' => array_map(fn (DiscoveredFeed $feed) => [
-            'title' => $feed->title,
-            'url' => $feed->url,
-            'type' => $feed->type->value,
-            'token' => $this->tokens->issue($feed, $user),
-        ], $found)]);
+        return response()->json([
+            'data' => array_map(fn (DiscoveredFeed $feed) => [
+                'title' => $feed->title,
+                'url' => $feed->url,
+                'type' => $feed->type->value,
+                'token' => $this->tokens->issue($feed, $user),
+                'description' => $feed->description,
+                'website' => $feed->website,
+                'subscribers' => $feed->subscribers,
+                'icon' => $images->urlOrNull($feed->iconUrl),
+            ], $found),
+            'meta' => ['search' => FeedSearch::isSearchTerm($input)],
+        ]);
     }
 
     public function store(Request $request, SubscribeToFeed $subscribe): JsonResponse

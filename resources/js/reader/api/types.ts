@@ -177,4 +177,10 @@ export type FeedCandidate = {
     url: string;
     type: string;
     token: string;
+    /** Only for feed search results. */
+    description: string | null;
+    website: string | null;
+    subscribers: number | null;
+    /** Image proxy URL. */
+    icon: string | null;
 };

@@ -48,7 +48,6 @@
     "All rights reserved.": "Alle Rechte vorbehalten.",
     "Already Reported": "Bereits gemeldet",
     "Also by identical title": "Auch bei gleichem Titel",
-    "Also YouTube channels, Mastodon accounts (@name@instance) and Bluesky profiles.": "Auch YouTube-Kanäle, Mastodon-Konten (@name@instanz) und Bluesky-Profile.",
     "Always load full text": "Immer Volltext laden",
     "An invitation has already been sent to this email address.": "An diese E-Mail-Adresse wurde bereits eine Einladung gesendet.",
     "An unknown error occurred.": "Ein unbekannter Fehler ist aufgetreten.",
@@ -672,7 +671,6 @@
     "Web page": "Webseite",
     "Web page as feed": "Webseite als Feed",
     "Web Server is Down": "Webserver ist ausgefallen",
-    "Website or feed address": "Webseite oder Feed-Adresse",
     "What happens to duplicates": "Was mit Duplikaten passiert",
     "When this rule matches, later rules are skipped.": "Trifft diese Regel zu, werden die folgenden übersprungen.",
     "When you enable two-factor authentication, you will be prompted for a secure pin during login. This pin can be retrieved from a TOTP-supported application on your phone.": "Wenn du die Zwei-Faktor-Authentifizierung aktivierst, wirst du bei der Anmeldung nach einer sicheren PIN gefragt. Diese PIN erhältst du von einer TOTP-fähigen App auf deinem Smartphone.",
@@ -708,5 +706,16 @@
     "New folder": "Neuer Ordner",
     "Density": "Dichte",
     "Compact": "Kompakt",
-    "Comfortable": "Luftig"
+    "Comfortable": "Luftig",
+    "Website, feed address or search term": "Webseite, Feed-Adresse oder Suchbegriff",
+    "Search by keyword, or enter a website, YouTube channel, Mastodon account (@name@instance) or Bluesky profile.": "Suche nach Stichworten oder gib eine Webseite, einen YouTube-Kanal, ein Mastodon-Konto (@name@instanz) oder ein Bluesky-Profil ein.",
+    ":count Feedly followers": ":count Feedly-Abonnenten",
+    "No feed found. Try other search terms or enter the address of the website.": "Kein Feed gefunden. Versuche andere Suchbegriffe oder gib die Adresse der Webseite ein.",
+    "Try other search terms or enter the address of the website.": "Versuche andere Suchbegriffe oder gib die Adresse der Webseite ein.",
+    "Feed search is turned off in the settings. Enter a website or feed address.": "Die Feed-Suche ist in den Einstellungen ausgeschaltet. Gib eine Webseite oder Feed-Adresse ein.",
+    "The feed search is not available right now. Try again later or enter an address.": "Die Feed-Suche ist gerade nicht erreichbar. Versuche es später noch einmal oder gib eine Adresse ein.",
+    "Feed search": "Feed-Suche",
+    "When adding a feed, search terms (anything that is not an address) are looked up in Feedly's feed directory.": "Beim Hinzufügen eines Feeds werden Suchbegriffe (alles, was keine Adresse ist) im Feed-Verzeichnis von Feedly nachgeschlagen.",
+    "Search for feeds by keyword": "Feeds per Stichwort suchen",
+    "Search terms are sent to Feedly (cloud.feedly.com). Addresses are always resolved by this server alone.": "Suchbegriffe gehen an Feedly (cloud.feedly.com). Adressen löst immer nur dieser Server auf."
 }

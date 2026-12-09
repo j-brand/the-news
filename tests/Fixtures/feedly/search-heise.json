@@ -1,0 +1,33 @@
+{
+    "results": [
+        {
+            "feedId": "feed/https://www.heise.de/rss/heise.rdf",
+            "id": "feed/https://www.heise.de/rss/heise.rdf",
+            "title": "heise online News",
+            "description": "Nachrichten <b>nicht nur</b> aus der Welt der Computer &amp; mehr",
+            "website": "https://www.heise.de/",
+            "subscribers": 150789,
+            "iconUrl": "https://storage.googleapis.com/site-assets/heise_icon",
+            "language": "de"
+        },
+        {
+            "feedId": "feed/http://www.heise.de/security/news/news-atom.xml",
+            "title": "heise security News",
+            "website": "javascript:alert(1)",
+            "subscribers": 19036
+        },
+        {
+            "feedId": "feed/https://www.heise.de/rss/heise.rdf",
+            "title": "heise online News (doppelt)"
+        },
+        {
+            "feedId": "topic/tech",
+            "title": "Kein Feed"
+        },
+        {
+            "feedId": "feed/ftp://example.com/feed",
+            "title": "Kein http"
+        }
+    ],
+    "success": true
+}

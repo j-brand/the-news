@@ -109,6 +109,14 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
     }
 
     /**
+     * Whether search terms in "Add feed" may go to the feed search (Feedly). On by default.
+     */
+    public function feedSearchEnabled(): bool
+    {
+        return (bool) ($this->settings['feed_search'] ?? true);
+    }
+
+    /**
      * Duplicate detection settings: defaults from config/rules.php, overridden by the user.
      *
      * @return array{enabled: bool, by_title: bool, window_hours: int, action: string}

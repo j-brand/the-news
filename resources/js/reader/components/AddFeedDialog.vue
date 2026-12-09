@@ -13,14 +13,15 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { createFolder, discoverFeeds, subscribe } from '../api/client';
+import { ApiError } from '../api/errors';
 import type { FeedCandidate } from '../api/types';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
 
 /**
- * Add a feed from the reader: address → candidates (YouTube, Mastodon, …)
- * → folder and title. Online only.
+ * Add a feed from the reader: address or search term → candidates (YouTube,
+ * Mastodon, …, or feed search results) → folder and title. Online only.
  */
 const ui = useUiStore();
 const navigation = useNavigationStore();
@@ -37,6 +38,7 @@ const newFolderName = ref('');
 const title = ref('');
 const busy = ref(false);
 const error = ref<string | null>(null);
+const numberFormat = new Intl.NumberFormat('de-DE');
 
 const open = computed({
     get: () => ui.addFeed.open,
@@ -71,17 +73,23 @@ async function search(): Promise<void> {
     error.value = null;
 
     try {
-        candidates.value = await discoverFeeds(input.value.trim());
+        const result = await discoverFeeds(input.value.trim());
+        candidates.value = result.candidates;
         chosen.value = 0;
 
-        if (candidates.value.length === 0) {
-            error.value = trans(
-                'No feed found. Try the address of the feed itself.',
-            );
+        if (result.candidates.length === 0) {
+            error.value = result.search
+                ? trans(
+                      'No feed found. Try other search terms or enter the address of the website.',
+                  )
+                : trans('No feed found. Try the address of the feed itself.');
         }
-    } catch {
+    } catch (e) {
         candidates.value = null;
-        error.value = trans('The address could not be loaded.');
+        error.value =
+            e instanceof ApiError && e.status === 422 && e.serverMessage
+                ? e.serverMessage
+                : trans('The address could not be loaded.');
     } finally {
         busy.value = false;
     }
@@ -134,7 +142,7 @@ async function add(): Promise<void> {
                 <DialogDescription>
                     {{
                         $t(
-                            'Also YouTube channels, Mastodon accounts (@name@instance) and Bluesky profiles.',
+                            'Search by keyword, or enter a website, YouTube channel, Mastodon account (@name@instance) or Bluesky profile.',
                         )
                     }}
                 </DialogDescription>
@@ -149,11 +157,14 @@ async function add(): Promise<void> {
                     <input
                         v-model="input"
                         type="text"
-                        inputmode="url"
                         autocapitalize="off"
+                        autocorrect="off"
+                        spellcheck="false"
                         class="h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        :placeholder="$t('Website or feed address')"
-                        :aria-label="$t('Website or feed address')"
+                        :placeholder="
+                            $t('Website, feed address or search term')
+                        "
+                        :aria-label="$t('Website, feed address or search term')"
                     />
                     <Button type="submit" variant="outline" :disabled="busy">
                         <LoaderCircle
@@ -171,7 +182,7 @@ async function add(): Promise<void> {
                     class="space-y-4"
                     @submit.prevent="add"
                 >
-                    <fieldset class="space-y-2">
+                    <fieldset class="max-h-80 space-y-2 overflow-y-auto">
                         <legend class="mb-1 text-sm font-medium">
                             {{ $t('Feed') }}
                         </legend>
@@ -187,14 +198,39 @@ async function add(): Promise<void> {
                                 :value="index"
                                 class="mt-1"
                             />
+                            <img
+                                v-if="candidate.icon"
+                                :src="candidate.icon"
+                                alt=""
+                                class="mt-0.5 size-5 shrink-0 rounded-sm object-cover"
+                                loading="lazy"
+                            />
                             <span class="min-w-0">
                                 <span class="block font-medium">
                                     {{ candidate.title ?? candidate.url }}
                                 </span>
                                 <span
+                                    v-if="candidate.description"
+                                    class="line-clamp-2 block text-xs"
+                                >
+                                    {{ candidate.description }}
+                                </span>
+                                <span
                                     class="block truncate text-xs text-muted-foreground"
                                 >
                                     {{ candidate.url }}
+                                </span>
+                                <span
+                                    v-if="candidate.subscribers !== null"
+                                    class="block text-xs text-muted-foreground"
+                                >
+                                    {{
+                                        $t(':count Feedly followers', {
+                                            count: numberFormat.format(
+                                                candidate.subscribers,
+                                            ),
+                                        })
+                                    }}
                                 </span>
                             </span>
                         </label>

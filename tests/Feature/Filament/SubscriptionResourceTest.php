@@ -78,6 +78,34 @@ test('the wizard stays on the first step when nothing is found', function () {
     expect($this->user->subscriptions()->count())->toBe(0);
 });
 
+test('a search term in the wizard offers feed search results', function () {
+    Http::fake(['https://cloud.feedly.com/v3/search/feeds*' => Http::response(fixtureBody('feedly/search-heise.json'))]);
+
+    Livewire::test(ListSubscriptions::class)
+        ->mountAction('addFeed')
+        ->fillForm(['input' => 'heise'])
+        ->goToNextWizardStep()
+        ->assertHasNoFormErrors()
+        ->assertMountedActionModalSee('150.789 Feedly-Abonnenten')
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect($this->user->subscriptions()->with('feed')->sole()->feed->url)->toBe('https://www.heise.de/rss/heise.rdf');
+});
+
+test('the wizard explains that the feed search is turned off', function () {
+    Http::fake();
+    $this->user->forceFill(['settings' => ['feed_search' => false]])->save();
+
+    Livewire::test(ListSubscriptions::class)
+        ->mountAction('addFeed')
+        ->fillForm(['input' => 'heise'])
+        ->goToNextWizardStep()
+        ->assertNotified(__('Feed search is turned off in the settings. Enter a website or feed address.'));
+
+    Http::assertNothingSent();
+});
+
 test('a folder of another user cannot be assigned', function () {
     $foreign = Folder::factory()->create();
     $subscription = Subscription::factory()->create(['user_id' => $this->user->id]);

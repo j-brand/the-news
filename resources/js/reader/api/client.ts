@@ -65,13 +65,25 @@ async function request<T>(
     }
 
     if (!response.ok) {
-        throw new ApiError(response.status);
+        throw new ApiError(response.status, await errorMessage(response));
     }
 
     // 201/204 without a body (e.g. push subscriptions).
     const text = await response.text();
 
     return (text ? JSON.parse(text) : undefined) as T;
+}
+
+async function errorMessage(response: Response): Promise<string | null> {
+    try {
+        const body = (await response.json()) as { message?: unknown };
+
+        return typeof body.message === 'string' && body.message !== ''
+            ? body.message
+            : null;
+    } catch {
+        return null;
+    }
 }
 
 export function fetchBootstrap(): Promise<Bootstrap> {
@@ -205,14 +217,23 @@ export function unregisterPushSubscription(endpoint: string): Promise<void> {
     });
 }
 
-/** Feed candidates for a website, feed URL, YouTube channel, Mastodon or Bluesky account. */
-export async function discoverFeeds(input: string): Promise<FeedCandidate[]> {
-    const response = await request<{ data: FeedCandidate[] }>(
-        SubscriptionController.discover.url(),
-        { method: 'POST', body: JSON.stringify({ input }) },
-    );
+/**
+ * Feed candidates for a website, feed URL, YouTube channel, Mastodon or
+ * Bluesky account, or feed search results for a search term (`search` tells
+ * which, for the empty-result message).
+ */
+export async function discoverFeeds(
+    input: string,
+): Promise<{ candidates: FeedCandidate[]; search: boolean }> {
+    const response = await request<{
+        data: FeedCandidate[];
+        meta: { search: boolean };
+    }>(SubscriptionController.discover.url(), {
+        method: 'POST',
+        body: JSON.stringify({ input }),
+    });
 
-    return response.data;
+    return { candidates: response.data, search: response.meta.search };
 }
 
 export async function subscribe(

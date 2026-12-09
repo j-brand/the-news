@@ -11,6 +11,8 @@ use App\Filament\Resources\Subscriptions\SubscriptionResource;
 use App\Models\Folder;
 use App\Models\User;
 use App\Services\Feeds\Discovery\DiscoveredFeed;
+use App\Services\Feeds\Discovery\FeedSearch;
+use App\Services\Feeds\Discovery\FeedSearchException;
 use App\Services\Feeds\Resolvers\SourceResolverChain;
 use App\Services\Feeds\ScraperPreview;
 use App\Services\Http\HttpFetchException;
@@ -29,6 +31,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Number;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -63,16 +66,27 @@ class ListSubscriptions extends ListRecords
                 Step::make(__('Source'))
                     ->schema([
                         TextInput::make('input')
-                            ->label(__('Website or feed address'))
-                            ->helperText(__('Also YouTube channels, Mastodon accounts (@name@instance) and Bluesky profiles.'))
-                            ->placeholder('https://…')
+                            ->label(__('Website, feed address or search term'))
+                            ->helperText(__('Search by keyword, or enter a website, YouTube channel, Mastodon account (@name@instance) or Bluesky profile.'))
                             ->required()
                             ->maxLength(2000),
                         Hidden::make('candidates'),
                     ])
                     ->afterValidation(function (Get $get, Set $set, SourceResolverChain $resolvers): void {
+                        /** @var User $user */
+                        $user = auth()->user();
+                        $input = (string) $get('input');
+
                         try {
-                            $found = $resolvers->resolve((string) $get('input'));
+                            $found = $resolvers->resolve($input, $user->feedSearchEnabled());
+                        } catch (FeedSearchException $e) {
+                            if (! $e->disabled) {
+                                report($e);
+                            }
+
+                            Notification::make()->danger()->title($e->userMessage())->send();
+
+                            throw new Halt;
                         } catch (HttpFetchException $e) {
                             Notification::make()->danger()
                                 ->title(__('The address could not be loaded.'))
@@ -85,14 +99,19 @@ class ListSubscriptions extends ListRecords
                         if ($found === []) {
                             Notification::make()->warning()
                                 ->title(__('No feed found.'))
-                                ->body(__('Some sites do not link their feed. Try entering the feed address directly.'))
+                                ->body(FeedSearch::isSearchTerm($input)
+                                    ? __('Try other search terms or enter the address of the website.')
+                                    : __('Some sites do not link their feed. Try entering the feed address directly.'))
                                 ->send();
 
                             throw new Halt;
                         }
 
                         $set('candidates', collect($found)
-                            ->mapWithKeys(fn (DiscoveredFeed $feed) => [$feed->key() => $feed->toArray()])
+                            ->mapWithKeys(fn (DiscoveredFeed $feed) => [$feed->key() => [
+                                ...$feed->toArray(),
+                                'hint' => self::candidateHint($feed),
+                            ]])
                             ->all());
                         $set('feed_key', $found[0]->key());
                     }),
@@ -104,7 +123,7 @@ class ListSubscriptions extends ListRecords
                                 ->map(fn (array $candidate) => $candidate['title'] ?? $candidate['url'])
                                 ->all())
                             ->descriptions(fn (Get $get): array => collect((array) $get('candidates'))
-                                ->map(fn (array $candidate) => $candidate['url'])
+                                ->map(fn (array $candidate) => $candidate['hint'] ?? $candidate['url'])
                                 ->all())
                             ->required(),
                         SubscriptionForm::folderSelect(),
@@ -138,6 +157,19 @@ class ListSubscriptions extends ListRecords
                     ->title($subscription->wasRecentlyCreated ? __('Feed added.') : __('You already follow this feed.'))
                     ->send();
             });
+    }
+
+    /**
+     * Second line of a candidate: feed address, plus description and
+     * subscriber count for search results.
+     */
+    private static function candidateHint(DiscoveredFeed $feed): string
+    {
+        return collect([
+            $feed->description,
+            $feed->url,
+            $feed->subscribers !== null ? __(':count Feedly followers', ['count' => Number::format($feed->subscribers, locale: 'de')]) : null,
+        ])->filter()->implode(' · ');
     }
 
     /**

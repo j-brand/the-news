@@ -109,6 +109,18 @@ test('settings store duplicate detection and the telegram chat id', function () 
         ->and($user->telegram_chat_id)->toBe('123456789');
 });
 
+test('the feed search can be turned off in the settings', function () {
+    expect($this->user->feedSearchEnabled())->toBeTrue();
+
+    Livewire::test(Settings::class)
+        ->assertSchemaStateSet(['feed_search' => true])
+        ->fillForm(['feed_search' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->user->fresh()->feedSearchEnabled())->toBeFalse();
+});
+
 test('highlight words are stored with the settings and reach the reader', function () {
     Livewire::test(Settings::class)
         ->fillForm([

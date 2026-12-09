@@ -2,6 +2,8 @@
 
 use App\Enums\FeedType;
 use App\Services\Feeds\Discovery\DiscoveredFeed;
+use App\Services\Feeds\Discovery\FeedSearch;
+use App\Services\Feeds\Discovery\FeedSearchException;
 use App\Services\Feeds\Resolvers\SourceResolverChain;
 use Illuminate\Support\Facades\Http;
 
@@ -106,3 +108,59 @@ test('an @-path that is no mastodon feed falls back to generic discovery', funct
 
     expect(resolveSource('https://blog.example.com/@autor')[0]->type)->toBe(FeedType::Rss);
 });
+
+test('a search term is looked up in the feed search', function () {
+    Http::fake(['https://cloud.feedly.com/v3/search/feeds*' => Http::response(fixtureBody('feedly/search-heise.json'))]);
+
+    $found = resolveSource('  heise  ');
+
+    expect($found)->toHaveCount(2)
+        ->and($found[0]->url)->toBe('https://www.heise.de/rss/heise.rdf')
+        ->and($found[0]->title)->toBe('heise online News')
+        ->and($found[0]->type)->toBe(FeedType::Rss)
+        ->and($found[0]->description)->toBe('Nachrichten nicht nur aus der Welt der Computer & mehr')
+        ->and($found[0]->website)->toBe('https://www.heise.de/')
+        ->and($found[0]->subscribers)->toBe(150789)
+        ->and($found[0]->iconUrl)->toBe('https://storage.googleapis.com/site-assets/heise_icon')
+        ->and($found[1]->url)->toBe('http://www.heise.de/security/news/news-atom.xml')
+        ->and($found[1]->website)->toBeNull();
+    Http::assertSent(fn ($request) => $request['query'] === 'heise' && $request['count'] === '20' && $request['locale'] === 'de');
+});
+
+test('addresses and handles are resolved, everything else is searched', function (string $input, bool $isSearchTerm) {
+    expect(FeedSearch::isSearchTerm($input))->toBe($isSearchTerm);
+})->with([
+    'single word' => ['heise', true],
+    'several words' => ['linux news', true],
+    'words with a dot later on' => ['heise c.t', true],
+    'words with a dot first' => ['node.js blog', false],
+    'address followed by words' => ['intern.example/feed?token=geheim notiz', false],
+    'words followed by an address' => ['notiz intern/feed', false],
+    'domain' => ['heise.de', false],
+    'url' => ['https://heise.de', false],
+    'url with path' => ['example.com/feed', false],
+    'host with port' => ['localhost:8080', false],
+    'mastodon handle' => ['@anna@social.example', false],
+    'bluesky handle' => ['@anna.bsky.social', false],
+    'bluesky did' => ['did:plc:abc123', false],
+    'empty' => ['  ', false],
+]);
+
+test('with the search turned off nothing is sent', function () {
+    Http::fake();
+
+    expect(fn () => app(SourceResolverChain::class)->resolve('heise', allowSearch: false))
+        ->toThrow(fn (FeedSearchException $e) => expect($e->disabled)->toBeTrue());
+    Http::assertNothingSent();
+});
+
+test('an unusable answer of the feed search is an error, not an empty result', function (int $status, string $body) {
+    Http::fake(['https://cloud.feedly.com/v3/search/feeds*' => Http::response($body, $status)]);
+
+    expect(fn () => resolveSource('heise'))
+        ->toThrow(fn (FeedSearchException $e) => expect($e->disabled)->toBeFalse());
+})->with([
+    'server error' => [503, '{"results":[]}'],
+    'no json' => [200, '<html>Wartung</html>'],
+    'without results' => [200, '{"errorCode":429}'],
+]);

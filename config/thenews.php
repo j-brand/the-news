@@ -73,6 +73,15 @@ return [
         ],
     ],
 
+    // Keyword search when adding a feed (input that is not an address).
+    // Feedly's public search endpoint, undocumented and without a key: search
+    // terms leave the server, so users can turn it off in the settings.
+    'feed_search' => [
+        'url' => 'https://cloud.feedly.com/v3/search/feeds',
+        'limit' => 20,
+        'locale' => 'de',
+    ],
+
     'images' => [
         // Upper bound for a single image fetched through the image proxy.
         'max_bytes' => 5 * 1024 * 1024,

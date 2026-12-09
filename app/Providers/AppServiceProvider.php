@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\Feeds\Discovery\FeedDiscoverer;
+use App\Services\Feeds\Discovery\FeedSearch;
 use App\Services\Feeds\Parsing\FeedIoParser;
 use App\Services\Feeds\Parsing\FeedParser;
 use App\Services\Feeds\Resolvers\BlueskyResolver;
@@ -33,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
             $app->make(YouTubeResolver::class),
             $app->make(MastodonResolver::class),
             $app->make(BlueskyResolver::class),
-        ], $app->make(FeedDiscoverer::class)));
+        ], $app->make(FeedDiscoverer::class), $app->make(FeedSearch::class)));
     }
 
     /**

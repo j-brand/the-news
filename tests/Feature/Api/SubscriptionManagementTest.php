@@ -3,6 +3,8 @@
 use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Feeds\Discovery\FeedSearchException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -55,6 +57,45 @@ test('only candidates found by the server can be subscribed', function (callable
         return $token;
     }],
 ]);
+
+test('a search term returns feed search results that can be subscribed', function () {
+    Http::fake(['https://cloud.feedly.com/v3/search/feeds*' => Http::response(fixtureBody('feedly/search-heise.json'))]);
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $response = $this->postJson(route('api.v1.discover'), ['input' => 'heise'])
+        ->assertOk()
+        ->assertJsonPath('meta.search', true)
+        ->assertJsonPath('data.0.url', 'https://www.heise.de/rss/heise.rdf')
+        ->assertJsonPath('data.0.subscribers', 150789)
+        ->assertJsonPath('data.0.description', 'Nachrichten nicht nur aus der Welt der Computer & mehr');
+    expect($response->json('data.0.icon'))->toStartWith('/img/');
+
+    $this->postJson(route('api.v1.subscriptions.store'), ['candidate' => $response->json('data.0.token')])->assertCreated();
+
+    expect($user->subscriptions()->with('feed')->sole()->feed->url)->toBe('https://www.heise.de/rss/heise.rdf');
+});
+
+test('a turned off feed search sends nothing and says so', function () {
+    Http::fake();
+    $this->actingAs(User::factory()->create(['settings' => ['feed_search' => false]]));
+
+    $this->postJson(route('api.v1.discover'), ['input' => 'heise'])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', __('Feed search is turned off in the settings. Enter a website or feed address.'));
+    Http::assertNothingSent();
+});
+
+test('a failing feed search is reported with its own message', function () {
+    Exceptions::fake();
+    Http::fake(['https://cloud.feedly.com/v3/search/feeds*' => Http::response('', 503)]);
+    $this->actingAs(User::factory()->create());
+
+    $this->postJson(route('api.v1.discover'), ['input' => 'heise'])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', __('The feed search is not available right now. Try again later or enter an address.'));
+    Exceptions::assertReported(FeedSearchException::class);
+});
 
 test('a folder of another user cannot be used', function () {
     $user = User::factory()->create();

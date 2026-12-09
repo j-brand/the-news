@@ -29,7 +29,8 @@ use NotificationChannels\WebPush\PushSubscription;
 use Throwable;
 
 /**
- * Personal settings: duplicate detection, Telegram and Web Push devices.
+ * Personal settings: retention, highlights, duplicate detection, feed
+ * search, Telegram and Web Push devices.
  *
  * @property-read Schema $form
  */
@@ -62,6 +63,7 @@ class Settings extends Page implements HasTable
             'retention_days' => $user->settings['retention_days'] ?? null,
             'highlights' => $user->settings['highlights'] ?? [],
             'duplicates' => $user->duplicateSettings(),
+            'feed_search' => $user->feedSearchEnabled(),
             'telegram_chat_id' => $user->telegram_chat_id,
         ]);
     }
@@ -132,6 +134,13 @@ class Settings extends Page implements HasTable
                             ->selectablePlaceholder(false)
                             ->required(),
                     ]),
+                Section::make(__('Feed search'))
+                    ->description(__('When adding a feed, search terms (anything that is not an address) are looked up in Feedly\'s feed directory.'))
+                    ->schema([
+                        Toggle::make('feed_search')
+                            ->label(__('Search for feeds by keyword'))
+                            ->helperText(__('Search terms are sent to Feedly (cloud.feedly.com). Addresses are always resolved by this server alone.')),
+                    ]),
                 Section::make(__('Telegram'))
                     ->description(__('Create a bot with @BotFather, put its token into TELEGRAM_BOT_TOKEN, send it a message and enter your chat id here.'))
                     ->schema([
@@ -179,6 +188,7 @@ class Settings extends Page implements HasTable
                 (array) ($data['highlights'] ?? []),
             )),
             'duplicates' => $data['duplicates'],
+            'feed_search' => (bool) $data['feed_search'],
         ];
         $user->telegram_chat_id = filled($data['telegram_chat_id']) ? (string) $data['telegram_chat_id'] : null;
         $user->save();
