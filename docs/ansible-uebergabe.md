@@ -20,7 +20,8 @@ Deploy-Key), Branch `main`. Details zur App: [deployment.md](deployment.md).
 - **FPM-Pool** `the-news`, eigener Socket, `pm = ondemand`, `max_children = 3`, `memory_limit 128M`,
   Uploads 16M.
 - **systemd** `the-news-queue`: `php artisan queue:work --queue=fetch,notifications,fulltext,default
-  --sleep=3 --max-time=3600 --memory=128`, `MemoryMax=192M`, `Restart=always`.
+  --sleep=3 --max-time=3600 --memory=128`, `MemoryMax=192M`, `Restart=always`, `TimeoutStopSec=960`
+  (der Worker beendet auf SIGTERM erst den laufenden Job; längster Job ist der Archiv-Import mit 900 s).
 - **Cron** (`/etc/cron.d/the-news`): `schedule:run` jede Minute; `pg_dump` 02:15 nach
   `/var/backups/the-news`, 14 Tage, mit ins Offsite-Backup.
 - **nginx:** eigener Server-Block, kein `default_server`, HSTS, `client_max_body_size 16m`,

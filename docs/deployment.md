@@ -100,6 +100,7 @@ WorkingDirectory=/var/www/the-news
 ExecStart=/usr/bin/php artisan queue:work --queue=fetch,notifications,fulltext,default --sleep=3 --max-time=3600 --memory=128
 Restart=always
 RestartSec=5
+TimeoutStopSec=960
 MemoryMax=192M
 Nice=10
 
@@ -108,6 +109,11 @@ WantedBy=multi-user.target
 ```
 
 `--max-time` beendet den Worker stündlich, systemd startet ihn neu (gegen schleichendes Speicherwachstum).
+
+`TimeoutStopSec=960` passt zum längsten Job (`ImportArchiveJob`, Timeout 900 s) und zu `retry_after` (960 s in
+`config/queue.php`): Bei `systemctl stop`/`restart` oder einem Neustart des Servers beendet der Worker auf SIGTERM erst
+den laufenden Job. Mit dem Standardwert (90 s) würde systemd einen laufenden Archiv-Import per SIGKILL abbrechen. Im
+ungünstigsten Fall verzögert das ein Herunterfahren um bis zu 16 Minuten; meist läuft gerade nur ein kurzer Feed-Abruf.
 
 ## Scheduler
 
