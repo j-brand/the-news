@@ -136,7 +136,9 @@ async function add(): Promise<void> {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="max-w-lg">
+        <DialogContent
+            class="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto"
+        >
             <DialogHeader>
                 <DialogTitle>{{ $t('Add feed') }}</DialogTitle>
                 <DialogDescription>
@@ -182,7 +184,9 @@ async function add(): Promise<void> {
                     class="space-y-4"
                     @submit.prevent="add"
                 >
-                    <fieldset class="max-h-80 space-y-2 overflow-y-auto">
+                    <fieldset
+                        class="max-h-[min(20rem,40dvh)] min-w-0 space-y-2 overflow-y-auto"
+                    >
                         <legend class="mb-1 text-sm font-medium">
                             {{ $t('Feed') }}
                         </legend>
@@ -206,12 +210,12 @@ async function add(): Promise<void> {
                                 loading="lazy"
                             />
                             <span class="min-w-0">
-                                <span class="block font-medium">
+                                <span class="block font-medium wrap-anywhere">
                                     {{ candidate.title ?? candidate.url }}
                                 </span>
                                 <span
                                     v-if="candidate.description"
-                                    class="line-clamp-2 block text-xs"
+                                    class="line-clamp-2 block text-xs wrap-anywhere"
                                 >
                                     {{ candidate.description }}
                                 </span>
