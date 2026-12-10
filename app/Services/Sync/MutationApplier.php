@@ -108,7 +108,7 @@ class MutationApplier
      * Marks a list as read, limited to rows delivered up to the client's
      * high-water mark. A folder or saved search that no longer exists makes it a no-op.
      *
-     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}  $mutation
+     * @param  array{scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null, my_feed?: bool|null}, max_id?: int, older_than_days?: int|null}  $mutation
      */
     private function markRead(User $user, array $mutation, CarbonImmutable $at): void
     {
@@ -122,6 +122,7 @@ class MutationApplier
                 $scope['folder_id'] ?? null,
                 $scope['saved_search_id'] ?? null,
                 $scope['tag_id'] ?? null,
+                (bool) ($scope['my_feed'] ?? false),
             );
         } catch (ModelNotFoundException) {
             return;

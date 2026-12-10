@@ -17,7 +17,7 @@ class UnreadCounter
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @return array{unread: stdClass, saved_searches: stdClass, tags: stdClass, starred: int, read_later: int}
+     * @return array{unread: stdClass, saved_searches: stdClass, tags: stdClass, starred: int, read_later: int, my_feed: int}
      */
     public function counts(User $user): array
     {
@@ -68,6 +68,7 @@ class UnreadCounter
             'tags' => (object) $perTag,
             'starred' => $this->entries->scope($user, EntryView::Starred)->count(),
             'read_later' => $this->entries->scope($user, EntryView::Later)->count(),
+            'my_feed' => $this->entries->scope($user, EntryView::Unread, myFeed: true)->count(),
         ];
     }
 }

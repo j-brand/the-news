@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, Newspaper, X } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Button } from '@/components/ui/button';
@@ -14,15 +15,15 @@ const router = useRouter();
 const navigation = useNavigationStore();
 const ui = useUiStore();
 
-const digest = computed(() => {
-    const id = Number(route.params.digestId);
-
-    return navigation.folders
-        .map((folder) => navigation.digestForFolder(folder.id))
-        .find((candidate) => candidate?.id === id);
-});
+const digest = computed(() =>
+    navigation.digests.find((d) => d.id === Number(route.params.digestId)),
+);
 const folderName = computed(() =>
-    digest.value ? navigation.folderName(digest.value.folder_id) : undefined,
+    !digest.value
+        ? undefined
+        : digest.value.folder_id === null
+          ? trans('My feed')
+          : navigation.folderName(digest.value.folder_id),
 );
 
 function close(): void {
@@ -52,7 +53,7 @@ function done(): void {
 <template>
     <div class="flex h-full min-h-0 flex-col">
         <header
-            class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2"
+            class="reader-toolbar flex h-14 shrink-0 items-center gap-1 border-b border-border px-2"
         >
             <Button
                 variant="ghost"

@@ -21,6 +21,8 @@ class FolderResource extends JsonResource
             'name' => $this->name,
             'position' => $this->position,
             'unread_indicator' => $this->unread_indicator->value,
+            // Its rated articles can appear in "My feed".
+            'in_my_feed' => $this->ai_enabled && $this->in_my_feed,
         ];
     }
 }

@@ -312,7 +312,7 @@ const { lengthX, lengthY } = useSwipe(scroller, {
 <template>
     <div class="flex h-full min-h-0 flex-col">
         <header
-            class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2"
+            class="reader-toolbar flex h-14 shrink-0 items-center gap-1 border-b border-border px-2"
         >
             <Button
                 variant="ghost"

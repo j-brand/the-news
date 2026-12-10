@@ -40,6 +40,7 @@ class MutationRequest extends FormRequest
             'mutations.*.scope.folder_id' => ['nullable', 'integer'],
             'mutations.*.scope.saved_search_id' => ['nullable', 'integer'],
             'mutations.*.scope.tag_id' => ['nullable', 'integer'],
+            'mutations.*.scope.my_feed' => ['nullable', 'boolean'],
             'mutations.*.max_id' => ['required_if:mutations.*.type,entries.mark_read', 'integer', 'min:0'],
             'mutations.*.older_than_days' => ['nullable', 'integer', 'min:1', 'max:365'],
         ];

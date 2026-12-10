@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\GenerateDigestJob;
+use App\Jobs\GenerateMyFeedDigestJob;
 use App\Models\AiUsage;
 use App\Models\Digest;
 use App\Models\Folder;
@@ -174,4 +175,67 @@ test('the reader gets the newest briefing with content per folder', function () 
         ->assertJsonPath('digests.0.items.0.sources', [
             ['entry_id' => $source->entry_id, 'feed_id' => $this->feed->id, 'title' => 'Quelle'],
         ]);
+});
+
+test('the briefing of my feed covers rated articles of all folders in it', function () {
+    $this->folder->update(['ai_enabled' => true]);
+    $other = Folder::factory()->for($this->user)->create(['ai_enabled' => true, 'digest_enabled' => false]);
+    $left = Folder::factory()->for($this->user)->create(['ai_enabled' => true, 'in_my_feed' => false]);
+    $otherFeed = Subscription::factory()->for($this->user)->create(['folder_id' => $other->id])->feed;
+    $a = deliver($this->user, $this->feed, ['title' => 'Stadtrat beschließt'], ['relevance' => 3]);
+    $b = deliver($this->user, $otherFeed, ['title' => 'Neues Modell'], ['relevance' => 1]);
+    deliver($this->user, $otherFeed, ['title' => 'Sportergebnis'], ['relevance' => 0]);
+    deliver($this->user, $otherFeed, ['title' => 'Noch nicht eingeordnet']);
+    deliver($this->user, Subscription::factory()->for($this->user)->create(['folder_id' => $left->id])->feed, ['title' => 'Ausgelassen'], ['relevance' => 3]);
+    $this->model->answer(['items' => [
+        ['headline' => 'Stadtrat', 'text' => 'Beschluss.', 'entry_ids' => [$a->entry_id, $b->entry_id]],
+    ]]);
+    $generator = app(DigestGenerator::class);
+
+    expect($generator->isDue(null, $this->user))->toBeTrue();
+
+    $digest = $generator->generate(null, $this->user);
+
+    $prompt = $this->model->calls[0]['prompt'];
+    expect($digest->folder_id)->toBeNull()
+        ->and($digest->items[0]['entry_ids'])->toBe([$a->entry_id, $b->entry_id])
+        ->and($prompt)->toContain('Stadtrat beschließt')
+        ->and($prompt)->toContain('Neues Modell')
+        ->and($prompt)->not->toContain('Sportergebnis')
+        ->and($prompt)->not->toContain('Noch nicht eingeordnet')
+        ->and($prompt)->not->toContain('Ausgelassen')
+        ->and($generator->isDue(null, $this->user))->toBeFalse()
+        // Separate from the folder's own briefings.
+        ->and($generator->isDue(folderSavedAt($this->folder, '2026-01-01'), $this->user))->toBeTrue();
+});
+
+test('the scheduler queues the briefing of my feed only when it is turned on', function () {
+    $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
+    $this->folder->update(['digest_enabled' => false]);
+    $off = User::factory()->create();
+
+    $this->artisan('ai:digest')->assertSuccessful();
+    Queue::assertNotPushed(GenerateMyFeedDigestJob::class);
+
+    $this->user->forceFill(['settings' => ['ai' => [...$this->user->settings['ai'], 'my_feed_digest' => true]]])->save();
+    $this->artisan('ai:digest')->assertSuccessful();
+
+    Queue::assertPushed(GenerateMyFeedDigestJob::class, 1);
+    Queue::assertPushed(GenerateMyFeedDigestJob::class, fn (GenerateMyFeedDigestJob $job) => $job->userId === $this->user->id);
+    Queue::assertNotPushed(GenerateMyFeedDigestJob::class, fn (GenerateMyFeedDigestJob $job) => $job->userId === $off->id);
+});
+
+test('the reader gets the briefing of my feed while it is turned on', function () {
+    $digest = Digest::query()->create([
+        'user_id' => $this->user->id, 'folder_id' => null, 'period_start' => now()->subDay(), 'period_end' => now(),
+        'items' => [['headline' => 'Lage', 'text' => 'Text.', 'entry_ids' => []]],
+    ]);
+
+    $this->actingAs($this->user)->getJson(route('api.v1.bootstrap'))->assertJsonCount(0, 'digests');
+
+    $this->user->forceFill(['settings' => ['ai' => ['my_feed_digest' => true]]])->save();
+    $this->actingAs($this->user)->getJson(route('api.v1.bootstrap'))
+        ->assertJsonCount(1, 'digests')
+        ->assertJsonPath('digests.0.id', $digest->id)
+        ->assertJsonPath('digests.0.folder_id', null);
 });

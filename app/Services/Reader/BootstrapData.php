@@ -60,17 +60,21 @@ class BootstrapData
 
     /**
      * The newest briefing with content per folder that still has them turned
-     * on, from the last day. Part of the bootstrap, so it is there offline.
+     * on, and of "my feed" (folder_id null) while that is on, from the last
+     * day. Part of the bootstrap, so it is there offline.
      *
      * @return Collection<int, Digest>
      */
     private function digests(User $user): Collection
     {
+        $myFeed = $user->aiSettings()['my_feed_digest'];
         $digests = Digest::query()
             ->where('digests.user_id', $user->id)
             ->where('digests.created_at', '>', now()->subDay())
             ->whereRaw('jsonb_array_length(digests.items) > 0')
-            ->whereHas('folder', fn ($query) => $query->where('digest_enabled', true))
+            ->where(fn ($query) => $query
+                ->whereHas('folder', fn ($folder) => $folder->where('digest_enabled', true))
+                ->when($myFeed, fn ($either) => $either->orWhereNull('digests.folder_id')))
             ->latest()
             ->latest('id')
             ->get()

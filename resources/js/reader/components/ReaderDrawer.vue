@@ -13,6 +13,7 @@ import {
     Rss,
     Search,
     Settings2,
+    Sparkles,
     Tag as TagIcon,
     Star,
     Sun,
@@ -40,8 +41,8 @@ const navigation = useNavigationStore();
 const ui = useUiStore();
 const sync = useSyncStore();
 
-/** A briefing this device has not marked as done. */
-function hasNewDigest(folderId: number): boolean {
+/** A briefing this device has not marked as done (null: of "my feed"). */
+function hasNewDigest(folderId: number | null): boolean {
     const digest = navigation.digestForFolder(folderId);
 
     return digest !== undefined && !ui.dismissedDigests.includes(digest.id);
@@ -108,6 +109,23 @@ async function logOut(): Promise<void> {
         </div>
         <div class="flex-1 overflow-y-auto px-2 py-3">
             <DrawerLink
+                :to="{ name: 'mine' }"
+                :label="$t('My feed')"
+                :count="navigation.unreadInMyFeed"
+                @navigate="emit('navigate')"
+            >
+                <template #icon
+                    ><Sparkles class="size-4 shrink-0 text-primary"
+                /></template>
+                <template v-if="hasNewDigest(null)" #after>
+                    <Newspaper
+                        class="size-3.5 shrink-0 text-primary"
+                        :aria-label="$t('New briefing')"
+                        role="img"
+                    />
+                </template>
+            </DrawerLink>
+            <DrawerLink
                 :to="{ name: 'view', params: { view: 'unread' } }"
                 :label="$t('Unread')"
                 :count="navigation.totalUnread"
@@ -141,7 +159,7 @@ async function logOut(): Promise<void> {
 
             <template v-if="navigation.savedSearches.length > 0">
                 <div
-                    class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase max-lg:text-[0.8125rem]"
                 >
                     {{ $t('Saved searches') }}
                 </div>
@@ -164,7 +182,7 @@ async function logOut(): Promise<void> {
 
             <template v-if="navigation.tags.some((tag) => tag.id > 0)">
                 <div
-                    class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    class="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase max-lg:text-[0.8125rem]"
                 >
                     {{ $t('Tags') }}
                 </div>
@@ -188,26 +206,26 @@ async function logOut(): Promise<void> {
             </template>
 
             <div
-                class="mt-4 mb-1 flex items-center px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                class="mt-4 mb-1 flex items-center px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase max-lg:text-[0.8125rem]"
             >
                 <span class="flex-1">{{ $t('Feeds') }}</span>
                 <button
                     type="button"
-                    class="rounded p-1 hover:bg-sidebar-accent"
+                    class="rounded p-1 hover:bg-sidebar-accent max-lg:p-2"
                     :aria-label="$t('Add feed')"
                     @click="ui.openAddFeed()"
                 >
-                    <Plus class="size-4" />
+                    <Plus class="size-4 max-lg:size-5" />
                 </button>
                 <button
                     type="button"
-                    class="rounded p-1 hover:bg-sidebar-accent disabled:opacity-50"
+                    class="rounded p-1 hover:bg-sidebar-accent disabled:opacity-50 max-lg:p-2"
                     :aria-label="$t('New folder')"
                     :title="$t('New folder')"
                     :disabled="!sync.online"
                     @click="promptNewFolder"
                 >
-                    <FolderPlus class="size-4" />
+                    <FolderPlus class="size-4 max-lg:size-5" />
                 </button>
             </div>
 
@@ -215,7 +233,7 @@ async function logOut(): Promise<void> {
                 <div class="flex items-center">
                     <button
                         type="button"
-                        class="flex size-(--drawer-item-h) shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent/70"
+                        class="flex size-(--drawer-item-size) shrink-0 items-center justify-center rounded-md hover:bg-sidebar-accent/70"
                         :aria-label="$t('Toggle folder')"
                         :aria-expanded="
                             !ui.collapsedFolders.includes(folder.id)
@@ -223,7 +241,7 @@ async function logOut(): Promise<void> {
                         @click="ui.toggleFolder(folder.id)"
                     >
                         <ChevronRight
-                            class="size-4 transition-transform"
+                            class="size-4 transition-transform max-lg:size-5"
                             :class="{
                                 'rotate-90': !ui.collapsedFolders.includes(
                                     folder.id,
@@ -302,38 +320,38 @@ async function logOut(): Promise<void> {
         </div>
 
         <SyncStatus class="border-t border-border" />
-        <div class="border-t border-border px-2 py-2 text-sm">
+        <div class="border-t border-border px-2 py-2 text-sm max-lg:text-base">
             <button
                 type="button"
-                class="flex min-h-10 w-full items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+                class="flex min-h-10 w-full items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent max-lg:min-h-12"
                 @click="updateAppearance(nextAppearance[appearance].value)"
             >
                 <component
                     :is="nextAppearance[appearance].icon"
-                    class="size-4"
+                    class="size-4 max-lg:size-5"
                 />
                 {{ nextAppearance[appearance].label }}
             </button>
             <a
                 href="/admin"
-                class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+                class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent max-lg:min-h-12"
             >
-                <Settings2 class="size-4" />
+                <Settings2 class="size-4 max-lg:size-5" />
                 {{ $t('Administration') }}
             </a>
             <a
                 :href="profileEdit.url()"
-                class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+                class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent max-lg:min-h-12"
             >
-                <UserCog class="size-4" />
+                <UserCog class="size-4 max-lg:size-5" />
                 {{ $t('Settings') }}
             </a>
             <button
                 type="button"
-                class="flex min-h-10 w-full items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent"
+                class="flex min-h-10 w-full items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent max-lg:min-h-12"
                 @click="logOut"
             >
-                <LogOut class="size-4" />
+                <LogOut class="size-4 max-lg:size-5" />
                 {{ $t('Log out') }}
             </button>
         </div>

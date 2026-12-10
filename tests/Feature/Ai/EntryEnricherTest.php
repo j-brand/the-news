@@ -250,6 +250,7 @@ test('the AI settings are stored', function () {
             'merge_stories' => false,
             // A simple repeater keeps its items as ['field' => value] in the form state.
             'preferred_feeds' => [['feed_id' => $this->feed->id]],
+            'my_feed_digest' => true,
         ]])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -262,6 +263,7 @@ test('the AI settings are stored', function () {
         'digest_times' => ['07:30', '18:00'],
         'merge_stories' => false,
         'preferred_feeds' => [$this->feed->id],
+        'my_feed_digest' => true,
     ]);
 
     $undoRepeaterFake();

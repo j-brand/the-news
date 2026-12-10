@@ -9,7 +9,7 @@ import type {
     Mutation,
     SearchFilters,
 } from '../api/types';
-import { listLocal, matchesScope } from '../db/entries';
+import { inMyFeed, listLocal, matchesScope } from '../db/entries';
 import { db, getMeta } from '../db/schema';
 import { toast } from 'vue-sonner';
 import { uuid } from '../lib/uuid';
@@ -58,7 +58,8 @@ function sameScope(a: ListScope | null, b: ListScope): boolean {
         a.feed_id === b.feed_id &&
         a.folder_id === b.folder_id &&
         a.saved_search_id === b.saved_search_id &&
-        a.tag_id === b.tag_id
+        a.tag_id === b.tag_id &&
+        a.my_feed === b.my_feed
     );
 }
 
@@ -342,6 +343,9 @@ export const useEntriesStore = defineStore('entries', () => {
         if (field === 'read') {
             navigation.adjust('unread', -delta, entry.feed_id);
             navigation.adjustSavedSearches(savedSearchIdsOf(entry), -delta);
+            if (inMyFeed(entry, navigation.feedContext)) {
+                navigation.adjustMyFeed(-delta);
+            }
         } else {
             navigation.adjust(field, delta);
         }
@@ -509,6 +513,7 @@ export const useEntriesStore = defineStore('entries', () => {
             matchesScope(e, current, context) &&
             (cutoff === null || e.published_at < cutoff);
         const readPerFeed = new Map<number, number>();
+        let readInMyFeed = 0;
         const highWaterMark = (await getMeta('highWaterMark')) ?? 0;
 
         const stored = await commit(async () => {
@@ -520,6 +525,7 @@ export const useEntriesStore = defineStore('entries', () => {
                         e.feed_id,
                         (readPerFeed.get(e.feed_id) ?? 0) + 1,
                     );
+                    readInMyFeed += inMyFeed(e, context) ? 1 : 0;
                 }
             });
             await enqueue(
@@ -549,7 +555,11 @@ export const useEntriesStore = defineStore('entries', () => {
             cutoff === null &&
             (current.view === 'all' || current.view === 'unread') &&
             current.saved_search_id === undefined &&
-            current.tag_id === undefined;
+            current.tag_id === undefined &&
+            !current.my_feed;
+
+        // Approximate (only entries on this device); the next sync brings the real number.
+        navigation.adjustMyFeed(-readInMyFeed);
 
         if (clearsFeeds) {
             navigation.clearUnread(navigation.feedsOfScope(current));

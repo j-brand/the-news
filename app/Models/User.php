@@ -139,9 +139,10 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
      * Claude settings with defaults (config thenews.ai); unknown models fall back to the default.
      *
      * merge_stories: further articles reporting the same news are treated as duplicates;
-     * preferred_feeds: feed ids, most preferred first, for which article stays.
+     * preferred_feeds: feed ids, most preferred first, for which article stays;
+     * my_feed_digest: a briefing of "my feed" at the digest times.
      *
-     * @return array{interests: string, enrich_model: string, digest_model: string, budget_usd: float, digest_times: list<string>, merge_stories: bool, preferred_feeds: list<int>}
+     * @return array{interests: string, enrich_model: string, digest_model: string, budget_usd: float, digest_times: list<string>, merge_stories: bool, preferred_feeds: list<int>, my_feed_digest: bool}
      */
     public function aiSettings(): array
     {
@@ -166,6 +167,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
                 intval(...),
                 array_filter(is_array($own['preferred_feeds'] ?? null) ? $own['preferred_feeds'] : [], is_numeric(...)),
             ))),
+            'my_feed_digest' => (bool) ($own['my_feed_digest'] ?? false),
         ];
     }
 

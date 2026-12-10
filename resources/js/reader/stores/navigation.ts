@@ -107,6 +107,24 @@ export const useNavigationStore = defineStore('navigation', () => {
         () => new Set(subscriptions.value.map((s) => s.feed_id)),
     );
 
+    /** Feeds of the folders in "my feed" (Claude rates them). */
+    const myFeedFeeds = computed(() => {
+        const folderIds = new Set(
+            folders.value.filter((f) => f.in_my_feed).map((f) => f.id),
+        );
+
+        return new Set(
+            subscriptions.value
+                .filter(
+                    (s) => s.folder_id !== null && folderIds.has(s.folder_id),
+                )
+                .map((s) => s.feed_id),
+        );
+    });
+
+    /** Whether any folder feeds "my feed"; otherwise it stays empty. */
+    const hasMyFeed = computed(() => folders.value.some((f) => f.in_my_feed));
+
     /** Which feeds a list covers, for queries against the offline store. */
     const feedContext = computed<FeedContext>(() => ({
         subscribedFeeds: subscribedFeeds.value,
@@ -116,6 +134,7 @@ export const useNavigationStore = defineStore('navigation', () => {
                     (s) => s.feed_id,
                 ),
             ),
+        myFeedFeeds: myFeedFeeds.value,
     }));
 
     function subscriptionForFeed(feedId: number): Subscription | undefined {
@@ -162,6 +181,8 @@ export const useNavigationStore = defineStore('navigation', () => {
         return false;
     }
 
+    const unreadInMyFeed = computed(() => counts.value.my_feed ?? 0);
+
     /** Unread articles of all feeds outside dot folders. */
     const totalUnread = computed(() =>
         subscriptions.value.reduce(
@@ -195,6 +216,16 @@ export const useNavigationStore = defineStore('navigation', () => {
         }
 
         void persist();
+    }
+
+    /** Local update of the "my feed" counter (see adjust()). */
+    function adjustMyFeed(delta: number): void {
+        const current = bootstrap.value?.counts;
+
+        if (current && delta !== 0) {
+            current.my_feed = Math.max(0, (current.my_feed ?? 0) + delta);
+            void persist();
+        }
     }
 
     function tagName(tagId: number): string | undefined {
@@ -280,6 +311,10 @@ export const useNavigationStore = defineStore('navigation', () => {
 
     /** Feeds a list covers (subscribed ones only). */
     function feedsOfScope(scope: ListScope): number[] {
+        if (scope.my_feed) {
+            return [...myFeedFeeds.value];
+        }
+
         if (scope.feed_id !== undefined) {
             return [scope.feed_id];
         }
@@ -291,7 +326,8 @@ export const useNavigationStore = defineStore('navigation', () => {
         return [...subscribedFeeds.value];
     }
 
-    function digestForFolder(folderId: number): Digest | undefined {
+    /** The newest briefing of a folder, or of "my feed" (null). */
+    function digestForFolder(folderId: number | null): Digest | undefined {
         return digests.value.find((d) => d.folder_id === folderId);
     }
 
@@ -300,6 +336,10 @@ export const useNavigationStore = defineStore('navigation', () => {
     }
 
     function unreadForScope(scope: ListScope): number {
+        if (scope.my_feed) {
+            return unreadInMyFeed.value;
+        }
+
         if (scope.saved_search_id !== undefined) {
             return unreadForSavedSearch(scope.saved_search_id);
         }
@@ -330,6 +370,10 @@ export const useNavigationStore = defineStore('navigation', () => {
         applyCounts,
         subscriptionsByFolder,
         subscribedFeeds,
+        digests,
+        hasMyFeed,
+        unreadInMyFeed,
+        adjustMyFeed,
         feedContext,
         subscriptionForFeed,
         unreadForFeed,

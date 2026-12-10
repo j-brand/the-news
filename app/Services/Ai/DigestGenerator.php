@@ -5,8 +5,10 @@ namespace App\Services\Ai;
 use App\Models\Digest;
 use App\Models\Folder;
 use App\Models\User;
+use App\Services\Reader\EntryQuery;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -14,10 +16,12 @@ use Illuminate\Support\Facades\Log;
 /**
  * Writes the briefing ("Lagebild") of a folder at the times the user set:
  * the main events since the last one, each with the articles behind it.
+ * Without a folder it covers "my feed": the most relevant rated articles of
+ * all folders in it.
  *
  * A slot is due once its time has passed and no briefing was written since,
  * nor was the folder saved since (turning the briefing on saves it, so it
- * does not start right away). A slot without new articles is stored as an
+ * does not start right away). The first briefing of "my feed" is due at once. A slot without new articles is stored as an
  * empty briefing without asking Claude, and so is an unusable answer (after
  * counting its cost). A call without an answer stores nothing, so the next
  * scheduler run tries again.
@@ -30,6 +34,7 @@ class DigestGenerator
     public function __construct(
         private readonly LanguageModel $model,
         private readonly AiBudget $budget,
+        private readonly EntryQuery $entryQuery,
     ) {}
 
     public function canRun(User $user): bool
@@ -37,7 +42,10 @@ class DigestGenerator
         return $this->model->available() && $this->budget->allows($user);
     }
 
-    public function isDue(Folder $folder, User $user, ?CarbonInterface $now = null): bool
+    /**
+     * @param  Folder|null  $folder  null: the briefing of "my feed"
+     */
+    public function isDue(?Folder $folder, User $user, ?CarbonInterface $now = null): bool
     {
         $slot = $this->lastSlot($user, $now ?? now());
 
@@ -45,8 +53,8 @@ class DigestGenerator
             return false;
         }
 
-        $since = Digest::query()->where('folder_id', $folder->id)->max('created_at');
-        $reference = $since !== null ? CarbonImmutable::parse($since) : $folder->updated_at;
+        $since = $this->digests($user, $folder)->max('created_at');
+        $reference = $since !== null ? CarbonImmutable::parse($since) : $folder?->updated_at;
 
         return $reference === null || $slot->greaterThan($reference);
     }
@@ -76,13 +84,13 @@ class DigestGenerator
     }
 
     /**
-     * Writes the folder's next briefing. Returns null when Claude could not
-     * be asked or the call failed.
+     * Writes the next briefing of the folder (null: of "my feed"). Returns
+     * null when Claude could not be asked or the call failed.
      */
-    public function generate(Folder $folder, User $user): ?Digest
+    public function generate(?Folder $folder, User $user): ?Digest
     {
         $now = CarbonImmutable::now();
-        $previous = Digest::query()->where('folder_id', $folder->id)->max('period_end');
+        $previous = $this->digests($user, $folder)->max('period_end');
         $windowStart = $now->subHours((int) config('thenews.ai.window_hours'));
         $start = $previous !== null ? CarbonImmutable::parse($previous)->max($windowStart) : $windowStart;
 
@@ -106,7 +114,7 @@ class DigestGenerator
                 maxTokens: 4000,
             );
         } catch (AiException $e) {
-            Log::warning('Writing a briefing with Claude failed', ['folder_id' => $folder->id, 'error' => $e->getMessage()]);
+            Log::warning('Writing a briefing with Claude failed', ['folder_id' => $folder?->id, 'user_id' => $user->id, 'error' => $e->getMessage()]);
 
             if ($e->spent !== null) {
                 // Billed but unusable: count it and close the slot instead of retrying every run.
@@ -127,11 +135,26 @@ class DigestGenerator
     }
 
     /**
-     * The folder's articles of the period, most relevant first.
+     * @return Builder<Digest>
+     */
+    private function digests(User $user, ?Folder $folder): Builder
+    {
+        return Digest::query()
+            ->where('user_id', $user->id)
+            ->when(
+                $folder !== null,
+                fn (Builder $query) => $query->where('folder_id', $folder?->id),
+                fn (Builder $query) => $query->whereNull('folder_id'),
+            );
+    }
+
+    /**
+     * The articles of the period, most relevant first: of the folder, or the
+     * rated ones of "my feed" (without those Claude found uninteresting).
      *
      * @return Collection<int, object{entry_id: int, title: string|null, summary: string|null, ai_summary: string|null, relevance: int|null, story_id: int|null, story: string|null, feed: string|null}>
      */
-    private function entries(Folder $folder, User $user, CarbonInterface $start, CarbonInterface $end): Collection
+    private function entries(?Folder $folder, User $user, CarbonInterface $start, CarbonInterface $end): Collection
     {
         /** @var Collection<int, object{entry_id: int, title: string|null, summary: string|null, ai_summary: string|null, relevance: int|null, story_id: int|null, story: string|null, feed: string|null}> */
         return DB::table('user_entries')
@@ -143,7 +166,13 @@ class DigestGenerator
             ->leftJoin('feeds', 'feeds.id', '=', 'user_entries.feed_id')
             ->leftJoin('stories', 'stories.id', '=', 'user_entries.story_id')
             ->where('user_entries.user_id', $user->id)
-            ->where('subscriptions.folder_id', $folder->id)
+            ->when(
+                $folder !== null,
+                fn ($query) => $query->where('subscriptions.folder_id', $folder?->id),
+                fn ($query) => $query
+                    ->whereIn('user_entries.feed_id', $this->entryQuery->myFeedFeeds($user))
+                    ->where('user_entries.relevance', '>=', 1),
+            )
             ->where('user_entries.is_hidden', false)
             ->whereNull('user_entries.duplicate_of_entry_id')
             ->where('user_entries.created_at', '>', $start)
@@ -172,7 +201,7 @@ class DigestGenerator
 
         return <<<PROMPT
             You write a short German news briefing ("Lagebild") for one folder of a personal news
-            reader, from the articles in <articles>. Articles about the same event are grouped in a
+            reader, or for the most relevant articles of all folders, from the articles in <articles>. Articles about the same event are grouped in a
             <story>; relevance (0–3) is how much the article matters to this reader.
 
             Write between 3 and 10 points, the most important first. Each point covers one event:
@@ -195,9 +224,10 @@ class DigestGenerator
     /**
      * @param  Collection<int, object{entry_id: int, title: string|null, summary: string|null, ai_summary: string|null, relevance: int|null, story_id: int|null, story: string|null, feed: string|null}>  $rows
      */
-    private function prompt(Folder $folder, Collection $rows): string
+    private function prompt(?Folder $folder, Collection $rows): string
     {
-        $lines = ['<folder>'.PromptText::clean($folder->name, 80).'</folder>', '<articles>'];
+        $name = $folder !== null ? PromptText::clean($folder->name, 80) : 'All folders: the most relevant articles';
+        $lines = ['<folder>'.$name.'</folder>', '<articles>'];
 
         // Rows come most relevant first; a story stays where its first article is.
         $groups = $rows->groupBy(fn (object $row): string => $row->story_id !== null ? "s{$row->story_id}" : "e{$row->entry_id}");
@@ -299,11 +329,11 @@ class DigestGenerator
     /**
      * @param  list<array{headline: string, text: string, entry_ids: list<int>}>  $items
      */
-    private function store(Folder $folder, User $user, CarbonInterface $start, CarbonInterface $end, ?string $model, array $items): Digest
+    private function store(?Folder $folder, User $user, CarbonInterface $start, CarbonInterface $end, ?string $model, array $items): Digest
     {
         return Digest::query()->create([
             'user_id' => $user->id,
-            'folder_id' => $folder->id,
+            'folder_id' => $folder?->id,
             'period_start' => $start,
             'period_end' => $end,
             'model' => $model,

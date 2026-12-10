@@ -37,6 +37,7 @@ class EntryController extends Controller
             $request->integer('folder_id') ?: null,
             $request->integer('saved_search_id') ?: null,
             $request->integer('tag_id') ?: null,
+            $request->boolean('my_feed'),
         );
 
         if ($request->filled('min_relevance')) {

@@ -7,6 +7,7 @@ use App\Filament\Resources\Subscriptions\Schemas\SubscriptionForm;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\Rules\Unique;
 
@@ -33,7 +34,13 @@ class FolderForm
                     ->helperText(__('Folders with a dot do not count towards the total of unread articles.')),
                 Toggle::make('ai_enabled')
                     ->label(__('Rate and group with Claude'))
-                    ->helperText(__('Titles and teasers of new articles in this folder are sent to Anthropic. See the settings for interests, model and budget.')),
+                    ->helperText(__('Titles and teasers of new articles in this folder are sent to Anthropic. See the settings for interests, model and budget. Works without a digest of the folder.'))
+                    ->live(),
+                Toggle::make('in_my_feed')
+                    ->label(__('Show in My feed'))
+                    ->helperText(__('Important articles of this folder appear in My feed and its digest.'))
+                    ->default(true)
+                    ->visible(fn (Get $get): bool => (bool) $get('ai_enabled')),
                 Toggle::make('digest_enabled')
                     ->label(__('Write digests'))
                     ->helperText(__('A summary of the most important events at the times set in the settings. Titles, teasers, feed and folder names of this folder are sent to Anthropic.')),

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserEntry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,12 +22,18 @@ class EntryQuery
     public const array LIST_COLUMNS = ['id', 'feed_id', 'title', 'url', 'author', 'summary', 'thumbnail_url', 'published_at'];
 
     /**
+     * "My feed" lists articles Claude rated at least this relevant (the reader
+     * applies the same value offline, see reader/db/entries.ts).
+     */
+    public const int MY_FEED_MIN_RELEVANCE = 2;
+
+    /**
      * Visible rows of a list, optionally narrowed to one feed, folder or
-     * saved search or tag. One of another user is a 404.
+     * saved search or tag, or to "my feed". One of another user is a 404.
      *
      * @return Builder<UserEntry>
      */
-    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null, ?int $savedSearchId = null, ?int $tagId = null): Builder
+    public function scope(User $user, EntryView $view, ?int $feedId = null, ?int $folderId = null, ?int $savedSearchId = null, ?int $tagId = null, bool $myFeed = false): Builder
     {
         $query = UserEntry::query()
             ->where('user_entries.user_id', $user->id)
@@ -71,7 +78,26 @@ class EntryQuery
                 ->select('entry_id'));
         }
 
+        if ($myFeed) {
+            $query->where('user_entries.relevance', '>=', self::MY_FEED_MIN_RELEVANCE)
+                ->whereIn('user_entries.feed_id', $this->myFeedFeeds($user));
+        }
+
         return $query;
+    }
+
+    /**
+     * Feeds in "my feed": those in folders Claude rates, unless the folder
+     * stays out of it.
+     */
+    public function myFeedFeeds(User $user): QueryBuilder
+    {
+        return DB::table('subscriptions')
+            ->join('folders', 'folders.id', '=', 'subscriptions.folder_id')
+            ->where('subscriptions.user_id', $user->id)
+            ->where('folders.ai_enabled', true)
+            ->where('folders.in_my_feed', true)
+            ->select('subscriptions.feed_id');
     }
 
     /**

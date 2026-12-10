@@ -19,8 +19,8 @@ export const SHORTCUTS: { keys: string; description: string }[] = [
     { keys: 'r', description: 'Refresh' },
     { keys: '/', description: 'Search' },
     {
-        keys: 'g a / u / s / l',
-        description: 'Go to all / unread / starred / read later',
+        keys: 'g m / a / u / s / l',
+        description: 'Go to my feed / all / unread / starred / read later',
     },
     { keys: '?', description: 'Keyboard shortcuts' },
 ];
@@ -164,7 +164,10 @@ export function useReaderShortcuts(): void {
             goPressedAt = 0;
             const view = GO_TO[event.key];
 
-            if (view) {
+            if (event.key === 'm') {
+                event.preventDefault();
+                void router.push({ name: 'mine' });
+            } else if (view) {
                 event.preventDefault();
                 void router.push({ name: 'view', params: { view } });
             }

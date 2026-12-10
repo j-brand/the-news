@@ -35,6 +35,33 @@
     --drawer-item-h: 2.75rem;
 }
 
+/* Drawer rows, a little taller on phones (touch, larger text). */
+:root {
+    --drawer-item-size: var(--drawer-item-h);
+}
+
+/*
+ * Phones: larger touch targets and icons in the toolbars above lists and
+ * articles. 2.5rem keeps the article toolbar (up to eight buttons) within a
+ * 360px wide screen.
+ */
+@media (width < 64rem) {
+    :root {
+        --drawer-item-size: calc(var(--drawer-item-h) + 0.375rem);
+    }
+
+    .reader-toolbar > :is(button, a) {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+
+    .reader-toolbar > :is(button, a) svg,
+    .reader-toolbar > svg {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+}
+
 /*
  * Typography for article content in the reader. The markup comes from feeds
  * (sanitized server-side), so it is styled by element, not by utility classes.

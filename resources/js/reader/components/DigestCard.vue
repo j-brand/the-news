@@ -2,6 +2,7 @@
 import { ChevronRight, Newspaper } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { listRouteName } from '../router';
 import { Button } from '@/components/ui/button';
 import { formatRelative, formatTime } from '../lib/time';
 import { useNavigationStore } from '../stores/navigation';
@@ -11,7 +12,8 @@ import DigestSources from './DigestSources.vue';
 /** Headlines shown before "more". */
 const SHOWN = 5;
 
-const props = defineProps<{ folderId: number }>();
+/** null: the briefing of "my feed". */
+const props = defineProps<{ folderId: number | null }>();
 
 const route = useRoute();
 const navigation = useNavigationStore();
@@ -41,6 +43,17 @@ watch(
         showAll.value = false;
     },
 );
+
+/** The list's briefing route, without an article that may be open beside it. */
+const digestRoute = computed(() => {
+    const { entryId: _entryId, ...params } = route.params;
+
+    return {
+        name: `${listRouteName(route)}.digest`,
+        params: { ...params, digestId: digest.value?.id },
+        query: route.query,
+    };
+});
 
 function toggle(index: number): void {
     openItem.value = openItem.value === index ? null : index;
@@ -116,11 +129,7 @@ function toggle(index: number): void {
                 }}
             </button>
             <RouterLink
-                :to="{
-                    name: 'folder.digest',
-                    params: { folderId: folderId, digestId: digest.id },
-                    query: route.query,
-                }"
+                :to="digestRoute"
                 class="ml-auto font-medium text-primary hover:underline"
             >
                 {{ $t('Read the whole briefing') }}

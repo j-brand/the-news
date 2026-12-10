@@ -12,7 +12,7 @@ test('it seeds a user with folders, feeds and entries in mixed states', function
     $states = DB::table('user_entries')->where('user_id', $user->id);
 
     expect($user->is_admin)->toBeTrue()
-        ->and($user->folders()->pluck('name')->all())->toBe(['Nachrichten', 'Technik', 'Wissenschaft'])
+        ->and($user->folders()->orderBy('position')->pluck('name')->all())->toBe(['Nachrichten', 'Technik', 'Wissenschaft'])
         ->and($user->subscriptions()->count())->toBe(9)
         ->and($user->subscriptions()->whereNull('folder_id')->count())->toBe(1)
         ->and($states->clone()->count())->toBe(52)

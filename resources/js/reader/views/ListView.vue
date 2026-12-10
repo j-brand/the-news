@@ -26,6 +26,7 @@ const scope = computed(() => scopeFromRoute(route, ui.showRead));
 /** Lists with a "show read articles" toggle (the built-in lists have their own views). */
 const canShowRead = computed(
     () =>
+        scope.value.my_feed === true ||
         scope.value.feed_id !== undefined ||
         scope.value.folder_id !== undefined ||
         scope.value.saved_search_id !== undefined,
@@ -47,6 +48,10 @@ const viewTitles = computed<Record<EntryView, string>>(() => ({
 }));
 
 const title = computed(() => {
+    if (scope.value.my_feed) {
+        return trans('My feed');
+    }
+
     if (scope.value.feed_id !== undefined) {
         return navigation.subscriptionForFeed(scope.value.feed_id)?.title ?? '';
     }
@@ -160,6 +165,19 @@ async function refresh(): Promise<void> {
         <EntryList class="flex-1" :mode="viewMode">
             <template v-if="scope.folder_id !== undefined" #before>
                 <DigestCard :folder-id="scope.folder_id" />
+            </template>
+            <template v-else-if="scope.my_feed" #before>
+                <DigestCard :folder-id="null" />
+                <p
+                    v-if="!navigation.hasMyFeed"
+                    class="mx-4 my-6 text-sm text-muted-foreground"
+                >
+                    {{
+                        $t(
+                            'My feed shows the important articles of folders Claude rates. Turn on rating for a folder in the administration.',
+                        )
+                    }}
+                </p>
             </template>
         </EntryList>
     </SplitLayout>

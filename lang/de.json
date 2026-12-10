@@ -217,7 +217,6 @@
     "Full name": "Vollständiger Name",
     "Gateway Timeout": "Gateway-Zeitüberschreitung",
     "Go Home": "Zur Startseite",
-    "Go to all / unread / starred / read later": "Zu Alle / Ungelesen / Favoriten / Später lesen",
     "Go to page :page": "Gehe zur Seite :page",
     "Gone": "Nicht mehr verfügbar",
     "Green": "Grün",
@@ -743,7 +742,6 @@
     "Digest times": "Uhrzeiten für Lagebilder",
     "Comma-separated, in your time zone.": "Durch Komma getrennt, in deiner Zeitzone.",
     "Rate and group with Claude": "Mit Claude bewerten und bündeln",
-    "Titles and teasers of new articles in this folder are sent to Anthropic. See the settings for interests, model and budget.": "Titel und Anrisstexte neuer Artikel in diesem Ordner gehen an Anthropic. Interessen, Modell und Budget stehen in den Einstellungen.",
     "Write digests": "Lagebilder schreiben",
     "A summary of the most important events at the times set in the settings. Titles, teasers, feed and folder names of this folder are sent to Anthropic.": "Eine Zusammenfassung der wichtigsten Ereignisse zu den Uhrzeiten aus den Einstellungen. Titel, Anrisse, Feed- und Ordnernamen dieses Ordners gehen dafür an Anthropic.",
     "Relevance (Claude, 0–3)": "Relevanz (Claude, 0–3)",
@@ -785,5 +783,13 @@
     "Continue at :time": "Weiter bei :time",
     "Podcast episode": "Podcast-Folge",
     "needs a connection": "braucht eine Verbindung",
-    "Back to the reader": "Zum Reader"
+    "Back to the reader": "Zum Reader",
+    "Titles and teasers of new articles in this folder are sent to Anthropic. See the settings for interests, model and budget. Works without a digest of the folder.": "Titel und Anrisstexte neuer Artikel in diesem Ordner gehen an Anthropic. Interessen, Modell und Budget stehen in den Einstellungen. Funktioniert auch ohne Lagebild des Ordners.",
+    "My feed": "Mein Feed",
+    "Go to my feed / all / unread / starred / read later": "Zu Mein Feed / Alle / Ungelesen / Favoriten / Später lesen",
+    "My feed shows the important articles of folders Claude rates. Turn on rating for a folder in the administration.": "Mein Feed zeigt die wichtigen Artikel aus Ordnern, die Claude einordnet. Schalte die Einordnung für einen Ordner in der Verwaltung ein.",
+    "Show in My feed": "In Mein Feed zeigen",
+    "Important articles of this folder appear in My feed and its digest.": "Wichtige Artikel dieses Ordners erscheinen in Mein Feed und in dessen Lagebild.",
+    "Digest for My feed": "Lagebild für Mein Feed",
+    "At the digest times, a summary of the most relevant articles of all folders in My feed, also those without their own digest. The first one comes within a quarter of an hour.": "Zu den Lagebild-Zeiten eine Zusammenfassung der wichtigsten Artikel aller Ordner in Mein Feed, auch solcher ohne eigenes Lagebild. Das erste kommt innerhalb einer Viertelstunde."
 }

@@ -10,10 +10,11 @@ use Illuminate\Support\Carbon;
 /**
  * A briefing of a folder by Claude: the main events of a period, each with
  * the articles it is based on. No items: the slot had no new articles.
+ * Without folder: the briefing of "my feed".
  *
  * @property int $id
  * @property int $user_id
- * @property int $folder_id
+ * @property int|null $folder_id
  * @property Carbon $period_start
  * @property Carbon $period_end
  * @property string|null $model

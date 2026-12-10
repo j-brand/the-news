@@ -60,7 +60,7 @@ onMounted(async () => {
             <Sheet v-model:open="ui.drawerOpen">
                 <SheetContent
                     side="left"
-                    class="safe-area w-[85vw] max-w-80 gap-0 p-0"
+                    class="safe-area w-[85vw] max-w-88 gap-0 p-0"
                 >
                     <SheetTitle class="sr-only">{{
                         $t('Navigation menu')

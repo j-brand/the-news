@@ -187,10 +187,36 @@ describe('listLocal', () => {
 
         const rows = await listLocal(
             { view: 'unread' },
-            { subscribedFeeds: new Set([1]), feedsOfFolder: () => new Set() },
+            {
+                subscribedFeeds: new Set([1]),
+                feedsOfFolder: () => new Set(),
+                myFeedFeeds: new Set(),
+            },
             { limit: 10, oldestFirst: true, minRelevance: 2 },
         );
 
         expect(rows.map((e) => e.id)).toEqual([1, 3]);
+    });
+
+    it('lists only rated important entries of my feed folders in "my feed"', async () => {
+        await db.entries.bulkPut([
+            stored(1, { relevance: 2 }),
+            stored(2, { relevance: 1 }),
+            stored(3, { relevance: null }),
+            stored(4, { relevance: 3, feed_id: 2 }),
+            stored(5, { relevance: 3, is_read: true }),
+        ]);
+
+        const rows = await listLocal(
+            { view: 'unread', my_feed: true },
+            {
+                subscribedFeeds: new Set([1, 2]),
+                feedsOfFolder: () => new Set(),
+                myFeedFeeds: new Set([1]),
+            },
+            { limit: 10, oldestFirst: true },
+        );
+
+        expect(rows.map((e) => e.id)).toEqual([1]);
     });
 });

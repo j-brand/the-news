@@ -9,7 +9,7 @@ import ShareView from './views/ShareView.vue';
 
 /**
  * Each list route has a child `<name>.entry` that opens an article; folders
- * also `<name>.digest` for their briefing.
+ * and "my feed" also `<name>.digest` for their briefing.
  */
 function list(
     name: string,
@@ -43,7 +43,8 @@ function list(
 export const router = createRouter({
     history: createWebHistory(),
     routes: [
-        { path: '/', redirect: '/r/unread' },
+        { path: '/', redirect: '/r/mine' },
+        list('mine', '/r/mine', ListView, true),
         list('view', '/r/:view(all|unread|starred|later)'),
         list('feed', '/r/feed/:feedId(\\d+)'),
         list('folder', '/r/folder/:folderId(\\d+)', ListView, true),
@@ -51,7 +52,7 @@ export const router = createRouter({
         list('tag', '/r/tag/:tagId(\\d+)'),
         list('search', '/r/search', SearchView),
         { path: '/r/share', name: 'share', component: ShareView },
-        { path: '/:pathMatch(.*)*', redirect: '/r/unread' },
+        { path: '/:pathMatch(.*)*', redirect: '/r/mine' },
     ],
 });
 
@@ -60,12 +61,16 @@ export function listRouteName(route: RouteLocationNormalizedLoaded): string {
     return String(route.name ?? 'view').replace(/\.(entry|digest)$/, '');
 }
 
-/** Feed, folder and saved search lists show only unread entries unless "show read" is on. */
+/** "My feed", feed, folder and saved search lists show only unread entries unless "show read" is on. */
 export function scopeFromRoute(
     route: RouteLocationNormalizedLoaded,
     showRead: boolean,
 ): ListScope {
     const view: EntryViewName = showRead ? 'all' : 'unread';
+
+    if (listRouteName(route) === 'mine') {
+        return { view, my_feed: true };
+    }
 
     if (route.params.feedId) {
         return { view, feed_id: Number(route.params.feedId) };

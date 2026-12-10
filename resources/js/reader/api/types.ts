@@ -13,6 +13,8 @@ export type Folder = {
     position: number;
     /** Missing in bootstraps stored before the option existed: counts as 'count'. */
     unread_indicator?: UnreadIndicator;
+    /** Claude rates it and its important articles show in "my feed"; missing from older servers. */
+    in_my_feed?: boolean;
 };
 
 export type Subscription = {
@@ -56,12 +58,14 @@ export type Counts = {
     tags?: Record<string, number>;
     starred: number;
     read_later: number;
+    /** Unread articles in "my feed"; missing from older servers. */
+    my_feed?: number;
 };
 
-/** Claude's briefing of a folder: the main events, each with its articles. */
+/** Claude's briefing of a folder (null: of "my feed"): the main events, each with its articles. */
 export type Digest = {
     id: number;
-    folder_id: number;
+    folder_id: number | null;
     period_start: string;
     created_at: string;
     items: {
@@ -175,6 +179,8 @@ export type ListScope = {
     folder_id?: number;
     saved_search_id?: number;
     tag_id?: number;
+    /** Important articles of the folders Claude rates (see EntryQuery::scope()). */
+    my_feed?: boolean;
 };
 
 export type Mutation = { id: string; client_ts: string } & (

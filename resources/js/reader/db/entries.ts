@@ -13,7 +13,23 @@ import type { StoredEntry } from './schema';
 export type FeedContext = {
     subscribedFeeds: Set<number>;
     feedsOfFolder: (folderId: number) => Set<number>;
+    /** Feeds of the folders in "my feed". */
+    myFeedFeeds: Set<number>;
 };
+
+/** Same value as the server's EntryQuery::MY_FEED_MIN_RELEVANCE. */
+export const MY_FEED_MIN_RELEVANCE = 2;
+
+/** In "my feed": from one of its folders and rated important (unrated ones are not). */
+export function inMyFeed(
+    entry: Pick<Entry, 'feed_id'> & EntryRating,
+    context: Pick<FeedContext, 'myFeedFeeds'>,
+): boolean {
+    return (
+        context.myFeedFeeds.has(entry.feed_id) &&
+        (entry.relevance ?? -1) >= MY_FEED_MIN_RELEVANCE
+    );
+}
 
 /** Keyset position: the last listed entry. */
 export type ListPosition = Pick<Entry, 'published_at' | 'id'>;
@@ -64,6 +80,10 @@ export function matchesScope(
         scope.saved_search_id !== undefined &&
         !(entry.saved_search_ids ?? []).includes(scope.saved_search_id)
     ) {
+        return false;
+    }
+
+    if (scope.my_feed && !inMyFeed(entry, context)) {
         return false;
     }
 

@@ -24,6 +24,7 @@ class EntryIndexRequest extends FormRequest
             'folder_id' => ['nullable', 'integer'],
             'saved_search_id' => ['nullable', 'integer'],
             'tag_id' => ['nullable', 'integer'],
+            'my_feed' => ['nullable', 'boolean'],
             'order' => ['nullable', Rule::in(['newest', 'oldest'])],
             'min_relevance' => ['nullable', 'integer', 'min:0', 'max:3'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:'.config('thenews.reader.max_page_size')],
