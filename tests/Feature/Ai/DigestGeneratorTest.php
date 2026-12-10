@@ -1,5 +1,7 @@
 <?php
 
+use App\Filament\Pages\Settings;
+use App\Filament\Resources\Folders\Pages\ListFolders;
 use App\Jobs\GenerateDigestJob;
 use App\Jobs\GenerateMyFeedDigestJob;
 use App\Models\AiUsage;
@@ -12,9 +14,11 @@ use App\Services\Ai\AiException;
 use App\Services\Ai\AiResult;
 use App\Services\Ai\DigestGenerator;
 use App\Services\Ai\LanguageModel;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
 use Tests\Support\FakeLanguageModel;
 
 beforeEach(function () {
@@ -238,4 +242,48 @@ test('the reader gets the briefing of my feed while it is turned on', function (
         ->assertJsonCount(1, 'digests')
         ->assertJsonPath('digests.0.id', $digest->id)
         ->assertJsonPath('digests.0.folder_id', null);
+});
+
+test('a briefing asked for by hand is written although no time is due', function () {
+    $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
+    // Saved after the last time (07:00 Berlin): the scheduler would wait for 18:00.
+    folderSavedAt($this->folder, '2026-12-09 06:01:00');
+    $generator = app(DigestGenerator::class);
+
+    (new GenerateDigestJob($this->folder->id))->handle($generator);
+    expect(Digest::query()->count())->toBe(0);
+
+    (new GenerateDigestJob($this->folder->id, now: true))->handle($generator);
+    expect(Digest::query()->where('folder_id', $this->folder->id)->count())->toBe(1);
+});
+
+test('the administration queues a briefing of a folder or of my feed by hand', function () {
+    $this->actingAs($this->user);
+    $withoutDigest = Folder::factory()->for($this->user)->create(['digest_enabled' => false]);
+
+    Livewire::test(ListFolders::class)
+        ->assertActionHidden(TestAction::make('writeDigestNow')->table($withoutDigest))
+        ->callAction(TestAction::make('writeDigestNow')->table($this->folder))
+        ->assertNotified(__('The digest is being written.'));
+
+    Queue::assertPushed(GenerateDigestJob::class, fn (GenerateDigestJob $job) => $job->folderId === $this->folder->id && $job->now);
+
+    $myFeedAction = TestAction::make('writeDigestNow')->schemaComponent('ai', 'form');
+    Livewire::test(Settings::class)->assertActionDoesNotExist($myFeedAction);
+
+    $this->user->forceFill(['settings' => ['ai' => [...$this->user->settings['ai'], 'my_feed_digest' => true]]])->save();
+    Livewire::test(Settings::class)->callAction($myFeedAction)->assertNotified(__('The digest is being written.'));
+
+    Queue::assertPushed(GenerateMyFeedDigestJob::class, fn (GenerateMyFeedDigestJob $job) => $job->userId === $this->user->id && $job->now);
+});
+
+test('no briefing is queued by hand once the budget is used up', function () {
+    $this->actingAs($this->user);
+    $this->user->forceFill(['settings' => ['ai' => [...$this->user->settings['ai'], 'budget_usd' => 0]]])->save();
+
+    Livewire::test(ListFolders::class)
+        ->callAction(TestAction::make('writeDigestNow')->table($this->folder))
+        ->assertNotified(__('No digest possible: the API key is missing or the monthly budget is used up.'));
+
+    Queue::assertNotPushed(GenerateDigestJob::class);
 });

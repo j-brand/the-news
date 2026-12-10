@@ -13,6 +13,7 @@ import { formatRelative } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
+import { useUiStore } from '../stores/ui';
 
 const props = defineProps<{ entry: Entry; mode: ViewMode }>();
 
@@ -22,6 +23,7 @@ const SWIPE_THRESHOLD = 80;
 const route = useRoute();
 const entries = useEntriesStore();
 const navigation = useNavigationStore();
+const ui = useUiStore();
 
 const subscription = computed(() =>
     navigation.subscriptionForFeed(props.entry.feed_id),
@@ -40,6 +42,10 @@ const titleParts = computed(() =>
 );
 /** Claude's one-line summary replaces the feed's teaser (also in list mode). */
 const teaser = computed(() => props.entry.ai_summary || props.entry.summary);
+/** Cards set to headline only: no teaser, a slightly larger title. */
+const headlineOnly = computed(
+    () => props.mode === 'cards' && ui.cardsHeadlineOnly,
+);
 const isActive = computed(
     () => Number(route.params.entryId) === props.entry.id,
 );
@@ -143,11 +149,10 @@ function onClick(event: MouseEvent): void {
                     <div
                         class="flex items-center gap-2 text-xs text-muted-foreground"
                     >
-                        <span
-                            v-if="!entry.is_read"
-                            class="size-1.5 shrink-0 rounded-full bg-primary"
-                            :aria-label="$t('Unread')"
-                        />
+                        <!-- Unread shows as a bold title; screen readers get it as text. -->
+                        <span v-if="!entry.is_read" class="sr-only">
+                            {{ $t('Unread') }}
+                        </span>
                         <img
                             v-if="subscription?.icon_url"
                             :src="subscription.icon_url"
@@ -176,8 +181,11 @@ function onClick(event: MouseEvent): void {
                         />
                     </div>
                     <div
-                        class="mt-(--row-gap) text-(length:--row-title) leading-snug tracking-[-0.005em]"
+                        class="mt-(--row-gap) leading-snug tracking-[-0.005em]"
                         :class="[
+                            headlineOnly
+                                ? 'text-[calc(var(--row-title)+0.125rem)]'
+                                : 'text-(length:--row-title)',
                             entry.is_read
                                 ? 'text-muted-foreground'
                                 : 'font-semibold text-foreground',
@@ -197,7 +205,11 @@ function onClick(event: MouseEvent): void {
                         <template v-else>{{ $t('(no title)') }}</template>
                     </div>
                     <p
-                        v-if="teaser && (mode !== 'list' || entry.ai_summary)"
+                        v-if="
+                            teaser &&
+                            !headlineOnly &&
+                            (mode !== 'list' || entry.ai_summary)
+                        "
                         class="mt-(--row-gap) text-sm leading-relaxed text-muted-foreground"
                         :class="
                             mode === 'cards'

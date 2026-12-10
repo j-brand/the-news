@@ -2,6 +2,9 @@
 
 namespace App\Filament\Resources\Folders\Tables;
 
+use App\Filament\Actions\WriteDigestNowAction;
+use App\Models\Folder;
+use App\Services\Ai\LanguageModel;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
@@ -24,6 +27,8 @@ class FoldersTable
             ->reorderable('position')
             ->paginated(false)
             ->recordActions([
+                WriteDigestNowAction::make()
+                    ->visible(fn (Folder $record): bool => $record->digest_enabled && app(LanguageModel::class)->available()),
                 EditAction::make(),
                 DeleteAction::make()
                     ->modalDescription(__('Feeds in this folder are kept and moved out of it.')),

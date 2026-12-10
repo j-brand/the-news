@@ -22,14 +22,18 @@ class GenerateMyFeedDigestJob implements ShouldBeUniqueUntilProcessing, ShouldQu
 
     public int $uniqueFor = 600;
 
-    public function __construct(public readonly int $userId)
+    /**
+     * @param  bool  $now  asked for by hand: written right away, also when no time is due
+     */
+    public function __construct(public readonly int $userId, public readonly bool $now = false)
     {
         $this->onQueue('default');
     }
 
     public function uniqueId(): string
     {
-        return (string) $this->userId;
+        // A briefing asked for by hand is not swallowed by a scheduled one that is still queued.
+        return $this->userId.($this->now ? ':now' : '');
     }
 
     public function handle(DigestGenerator $generator): void
@@ -41,7 +45,7 @@ class GenerateMyFeedDigestJob implements ShouldBeUniqueUntilProcessing, ShouldQu
         }
 
         // Checked again: a run of the scheduler may have queued it twice before.
-        if ($generator->isDue(null, $user)) {
+        if ($this->now || $generator->isDue(null, $user)) {
             $generator->generate(null, $user);
         }
     }

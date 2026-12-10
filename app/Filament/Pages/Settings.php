@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Actions\WriteDigestNowAction;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\TestNotification;
@@ -200,11 +201,18 @@ class Settings extends Page implements HasTable
             ->all();
 
         return Section::make(__('AI (Claude)'))
+            ->key('ai')
             ->description(fn (): string => $available
                 ? __('Recognises articles reporting the same news, rates them against your interests and writes digests, for folders where this is turned on. Titles and teasers of those folders and your interests are sent to Anthropic. Spent this month: :amount $', [
                     'amount' => number_format(app(AiBudget::class)->spentThisMonth($this->user()), 2, ',', '.'),
                 ])
                 : __('Put a Claude API key into ANTHROPIC_API_KEY to use these features.'))
+            ->headerActions([
+                // Shown once the briefing of my feed is turned on and saved: the reader shows it only then.
+                WriteDigestNowAction::make()
+                    ->label(__('Write My feed digest now'))
+                    ->visible(fn (): bool => $available && $this->user()->aiSettings()['my_feed_digest']),
+            ])
             ->columns(2)
             ->schema([
                 Select::make('ai.enrich_model')

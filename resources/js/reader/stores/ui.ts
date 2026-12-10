@@ -41,6 +41,13 @@ export const useUiStore = defineStore('ui', () => {
     const importantOnly = useLocalStorage('reader.importantOnly', false);
     /** Default view of lists; a feed's own view (admin) overrides it. */
     const viewMode = useLocalStorage<ViewMode>('reader.viewMode', 'list');
+    /** Cards show only the headline (a little larger), without teaser. */
+    const cardsHeadlineOnly = useLocalStorage(
+        'reader.cardsHeadlineOnly',
+        false,
+    );
+    /** Articles count as read once they scroll out of the list at the top. */
+    const markReadOnScroll = useLocalStorage('reader.markReadOnScroll', false);
     /** Spacing of lists and the drawer. */
     const density = useLocalStorage<Density>('reader.density', 'normal');
     /** Prefetch article images for offline reading only on Wi-Fi. */
@@ -81,6 +88,8 @@ export const useUiStore = defineStore('ui', () => {
         order,
         importantOnly,
         viewMode,
+        cardsHeadlineOnly,
+        markReadOnScroll,
         density,
         imagesOnWifiOnly,
         reading,

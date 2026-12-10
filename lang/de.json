@@ -791,5 +791,12 @@
     "Show in My feed": "In Mein Feed zeigen",
     "Important articles of this folder appear in My feed and its digest.": "Wichtige Artikel dieses Ordners erscheinen in Mein Feed und in dessen Lagebild.",
     "Digest for My feed": "Lagebild für Mein Feed",
-    "At the digest times, a summary of the most relevant articles of all folders in My feed, also those without their own digest. The first one comes within a quarter of an hour.": "Zu den Lagebild-Zeiten eine Zusammenfassung der wichtigsten Artikel aller Ordner in Mein Feed, auch solcher ohne eigenes Lagebild. Das erste kommt innerhalb einer Viertelstunde."
+    "At the digest times, a summary of the most relevant articles of all folders in My feed, also those without their own digest. The first one comes within a quarter of an hour.": "Zu den Lagebild-Zeiten eine Zusammenfassung der wichtigsten Artikel aller Ordner in Mein Feed, auch solcher ohne eigenes Lagebild. Das erste kommt innerhalb einer Viertelstunde.",
+    "Mark as read when scrolled past": "Beim Vorbeiscrollen als gelesen markieren",
+    "Cards: headline only": "Karten nur mit Schlagzeile",
+    "Write digest now": "Lagebild jetzt erstellen",
+    "Write My feed digest now": "Lagebild für Mein Feed jetzt erstellen",
+    "No digest possible: the API key is missing or the monthly budget is used up.": "Kein Lagebild möglich: Der API-Schlüssel fehlt oder das Monatsbudget ist aufgebraucht.",
+    "The digest is being written.": "Das Lagebild wird erstellt.",
+    "It appears in the reader in a minute or two, if new articles arrived since the last one.": "Es erscheint in ein bis zwei Minuten im Reader, sofern seit dem letzten neue Artikel gekommen sind."
 }

@@ -181,6 +181,9 @@ function markAll(): void {
             <DropdownMenuCheckboxItem v-model="ui.importantOnly">
                 {{ $t('Only important') }}
             </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem v-model="ui.markReadOnScroll">
+                {{ $t('Mark as read when scrolled past') }}
+            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel class="text-xs text-muted-foreground">
                 {{ $t('Default view') }}
@@ -196,6 +199,9 @@ function markAll(): void {
                     {{ $t('Cards') }}
                 </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
+            <DropdownMenuCheckboxItem v-model="ui.cardsHeadlineOnly">
+                {{ $t('Cards: headline only') }}
+            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel class="text-xs text-muted-foreground">
                 {{ $t('Density') }}

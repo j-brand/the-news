@@ -54,6 +54,7 @@ function rating(array $entries, array $stories = []): array
 
 test('new articles of AI folders are rated, grouped and summarised', function () {
     $old = Story::query()->create(['user_id' => $this->user->id, 'label' => 'Haushaltsstreit', 'last_entry_at' => now()->subHours(2)]);
+    newArticle($this->user, $this->feed, 'Klingbeil legt Haushaltsentwurf vor', state: ['story_id' => $old->id, 'enriched_at' => now()->subHours(2), 'created_at' => now()->subHours(3)]);
     $a = newArticle($this->user, $this->feed, 'Koalition einigt sich auf Haushalt');
     $b = newArticle($this->user, $this->feed, 'Haushalt: Einigung in der Nacht');
     $c = newArticle($this->user, $this->feed, 'Neues Stadion in Leipzig');
@@ -79,7 +80,8 @@ test('new articles of AI folders are rated, grouped and summarised', function ()
         ->and($c->topic)->toBe('Sport')
         ->and(AiUsage::query()->where('user_id', $this->user->id)->sole()->kind)->toBe('enrich')
         ->and($this->model->calls[0]['system'])->toContain('Leipzig, Datenschutz; kein Sport')
-        ->and($this->model->calls[0]['prompt'])->toContain("[{$old->id}] Haushaltsstreit")
+        // An open story comes with the titles of its articles, to compare facts and not just a label.
+        ->and($this->model->calls[0]['prompt'])->toContain("[{$old->id}] Haushaltsstreit\n  - Klingbeil legt Haushaltsentwurf vor")
         ->and($this->model->calls[0]['prompt'])->toContain('Neues Stadion in Leipzig');
 });
 
