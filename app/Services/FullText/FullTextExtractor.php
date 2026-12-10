@@ -150,6 +150,10 @@ class FullTextExtractor
             $html = str_replace($find, $replace, $html);
         }
 
+        // Before parsing: libxml < 2.14 ends a script at the first "</" plus a letter (e.g. "</div>"
+        // in a JS string), and the rest of the code would end up as article text.
+        $html = preg_replace('#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $html) ?? $html;
+
         $document = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
         $document->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_COMPACT);

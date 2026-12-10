@@ -48,6 +48,20 @@ test('pages in a legacy charset are converted to utf-8', function () {
     expect(extractFullText('https://zeitung.example.org/gruesse'))->toContain('Schöne Grüße aus München');
 });
 
+test('inline scripts with closing tags in strings do not leak into the text', function () {
+    $paragraph = '<p>'.str_repeat('Ein ganz normaler Absatz des Artikels. ', 8).'</p>';
+    Http::fake(['https://www.sueddeutsche.de/politik/artikel-li.123' => Http::response(
+        '<html><body><div class="sz-article__body">'.$paragraph
+        .'<script>window.addEventListener("ready", (e) => { const adManager = createAdManager([{ render: () => { return `<div class="ad"></div>`; }, every: 5, first: 4, maxMatches: 11 }]); e.target?.setAdManager(adManager); })</script>'
+        .$paragraph.'</div></body></html>',
+    )]);
+
+    expect(extractFullText('https://www.sueddeutsche.de/politik/artikel-li.123'))
+        ->toContain('Ein ganz normaler Absatz')
+        ->not->toContain('maxMatches')
+        ->not->toContain('setAdManager');
+});
+
 test('a page without enough text yields no full text', function () {
     Http::fake(['https://example.org/teaser' => Http::response('<html><body><p>Nur für Abonnenten.</p></body></html>')]);
 
