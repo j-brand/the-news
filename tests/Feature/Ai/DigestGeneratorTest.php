@@ -213,6 +213,26 @@ test('the briefing of my feed covers rated articles of all folders in it', funct
         ->and($generator->isDue(folderSavedAt($this->folder, '2026-01-01'), $this->user))->toBeTrue();
 });
 
+test('the briefing of my feed keeps a share for every folder when there are too many articles', function () {
+    config(['thenews.ai.digest_max_entries' => 3]);
+    $this->folder->update(['ai_enabled' => true]);
+    $technik = Folder::factory()->for($this->user)->create(['name' => 'Technik', 'ai_enabled' => true]);
+    $techFeed = Subscription::factory()->for($this->user)->create(['folder_id' => $technik->id])->feed;
+    foreach (['Wahl', 'Koalition', 'Haushalt'] as $title) {
+        deliver($this->user, $this->feed, ['title' => $title], ['relevance' => 3]);
+    }
+    deliver($this->user, $techFeed, ['title' => 'Neuer Chip'], ['relevance' => 2]);
+    $this->model->answer(['items' => []]);
+
+    app(DigestGenerator::class)->generate(null, $this->user);
+
+    $call = $this->model->calls[0];
+    expect($call['prompt'])->toContain('folder="Technik"')
+        ->and($call['prompt'])->toContain('Neuer Chip')
+        ->and(substr_count($call['prompt'], 'folder="Nachrichten"'))->toBe(2)
+        ->and($call['system'])->toContain('Give every folder');
+});
+
 test('the scheduler queues the briefing of my feed only when it is turned on', function () {
     $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
     $this->folder->update(['digest_enabled' => false]);
