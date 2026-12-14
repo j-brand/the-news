@@ -26,6 +26,20 @@ test('a site config picks the body, strips clutter and follows next pages', func
         ->not->toContain('<h1');
 });
 
+test('our own site config rules are added to the upstream ones', function () {
+    Http::fake(['https://www.spiegel.de/politik/testartikel-a-123' => Http::response(fixtureBody('html/fulltext/spiegel-article.html'))]);
+
+    $html = extractFullText('https://www.spiegel.de/politik/testartikel-a-123');
+
+    expect($html)
+        ->toContain('Der erste Absatz des Testartikels')
+        ->toContain('titelbild_w960_r1.5.jpg')
+        ->not->toContain('titelbild_w520')
+        ->not->toContain('bei Google bevorzugen')
+        ->not->toContain('Automatisch erstellt mit KI')
+        ->not->toContain('Mehr Videos zum Thema');
+});
+
 test('without a site config the main content is detected', function () {
     Http::fake(['https://blog.example.org/rss-lesen' => Http::response(fixtureBody('html/fulltext/blog-article.html'))]);
 

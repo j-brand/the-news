@@ -6,11 +6,13 @@ use GrabySiteConfig\SiteConfig\Files;
 
 /**
  * Finds the site config for a URL: `host.txt`, then `.parent-domain.txt`
- * wildcards, always merged with the generic `global.txt`.
+ * wildcards, always merged with the generic `global.txt`. Files of the same
+ * name in resources/site-config add rules to the upstream ones from
+ * j0k3r/graby-site-config.
  */
 class SiteConfigRepository
 {
-    /** @var array<string, SiteConfig> parsed configs by file name */
+    /** @var array<string, SiteConfig|null> parsed configs by file name, null when there is none */
     private array $parsed = [];
 
     private ?string $directory = null;
@@ -50,19 +52,29 @@ class SiteConfigRepository
         return $candidates;
     }
 
+    /**
+     * The upstream file with our own additions from resources/site-config
+     * appended (or our file alone), parsed as one config.
+     */
     private function load(string $file): ?SiteConfig
     {
         if (array_key_exists($file, $this->parsed)) {
             return $this->parsed[$file];
         }
 
-        $path = $this->directory().'/'.$file;
-
-        if (str_contains($file, '/') || ! is_file($path)) {
+        if (str_contains($file, '/')) {
             return null;
         }
 
-        return $this->parsed[$file] = $this->parser->parse((string) file_get_contents($path));
+        $texts = [];
+
+        foreach ([$this->directory(), resource_path('site-config')] as $directory) {
+            if (is_file($path = $directory.'/'.$file)) {
+                $texts[] = (string) file_get_contents($path);
+            }
+        }
+
+        return $this->parsed[$file] = $texts !== [] ? $this->parser->parse(implode("\n", $texts)) : null;
     }
 
     private function directory(): string

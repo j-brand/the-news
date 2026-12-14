@@ -1,0 +1,15 @@
+# Added to spiegel.de.txt from j0k3r/graby-site-config.
+
+# Images come twice, a desktop (sm:hidden) and a mobile variant
+# (md:hidden lg:hidden) that CSS switches between: keep the desktop one.
+strip: //picture[img[contains(concat(' ', normalize-space(@class), ' '), ' md:hidden ')]]
+strip: //img[contains(concat(' ', normalize-space(@class), ' '), ' md:hidden ')]
+
+# AI summary box (the summary itself is loaded by JavaScript, only its frame is left)
+strip: //section[@data-is-unsupported-smartarticle-summary-hidden]
+
+# "SPIEGEL bei Google bevorzugen"
+strip: //*[@data-area='preferred-sources']
+
+# "Mehr Videos zum Thema"
+strip: //*[@data-area='related_articles']
