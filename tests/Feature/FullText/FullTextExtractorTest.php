@@ -40,6 +40,12 @@ test('our own site config rules are added to the upstream ones', function () {
         ->not->toContain('Mehr Videos zum Thema');
 });
 
+test('a spiegel plus page without the article yields no full text', function () {
+    Http::fake(['https://www.spiegel.de/politik/plusartikel-a-456' => Http::response(fixtureBody('html/fulltext/spiegel-plus-article.html'))]);
+
+    expect(extractFullText('https://www.spiegel.de/politik/plusartikel-a-456'))->toBeNull();
+});
+
 test('without a site config the main content is detected', function () {
     Http::fake(['https://blog.example.org/rss-lesen' => Http::response(fixtureBody('html/fulltext/blog-article.html'))]);
 

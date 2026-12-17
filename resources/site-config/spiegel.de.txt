@@ -8,6 +8,10 @@ strip: //img[contains(concat(' ', normalize-space(@class), ' '), ' md:hidden ')]
 # AI summary box (the summary itself is loaded by JavaScript, only its frame is left)
 strip: //section[@data-is-unsupported-smartarticle-summary-hidden]
 
+# Notice for expired gift links, hidden by CSS otherwise. On SPIEGEL+ pages
+# it was long enough to pass as the full text, which is not in the page.
+strip: //*[@data-not-gift-article-hidden]
+
 # "SPIEGEL bei Google bevorzugen"
 strip: //*[@data-area='preferred-sources']
 
