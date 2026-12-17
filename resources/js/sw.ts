@@ -25,10 +25,11 @@ declare const self: ServiceWorkerGlobalScope;
 const SHELL_CACHE = 'reader-shell';
 /**
  * Icons and the web manifest, cache-first. Bump the version when they change
- * (new logo), otherwise installed clients keep serving the old files.
+ * (new logo, start URL), otherwise installed clients keep serving the old
+ * files.
  */
-const STATIC_CACHE = 'static-v2';
-const OUTDATED_STATIC_CACHES = ['static'];
+const STATIC_CACHE = 'static-v3';
+const OUTDATED_STATIC_CACHES = ['static', 'static-v2'];
 /** Every reader route gets the same shell, so one cached copy serves all. */
 const SHELL_URL = '/r/unread';
 const NETWORK_TIMEOUT_MS = 3000;
