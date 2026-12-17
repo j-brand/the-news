@@ -47,6 +47,11 @@ let
   # Readiness of a long-running artisan command: its PHP process (inside the capped scope) is up. Matches only
   # this project's checkout, the-tutor runs workers too.
   workerRunning = command: "pgrep -u \"$(id -u)\" -f ${lib.escapeShellArg "^[^ ]*/bin/php artisan ${command}"} | xargs -r -I{} readlink /proc/{}/cwd | grep -qx ${lib.escapeShellArg config.devenv.root}";
+
+  # Workers exit on their own (--max-time, queue:restart) and are started again. devenv 2.4 reads `max = null`
+  # as its default of 5 and, without a window, counts restarts over the whole run: the hourly worker stopped
+  # for good after five hours. A window only stops a crash loop.
+  workerRestart = { on = "always"; max = 5; window = 300; };
 in
 {
   dotenv.disableHint = true;
@@ -170,7 +175,7 @@ in
       # Without a probe devenv shows "starting" forever after the worker restarted itself (queue:restart, --max-time).
       ready.exec = workerRunning "queue:work --queue=fetch,notifications,fulltext,default";
       after = [ "news:db-roles" ];
-      restart = { on = "always"; max = null; };
+      restart = workerRestart;
       shutdown.grace = 30;
     };
 
@@ -179,7 +184,7 @@ in
       exec = afterMigrations (capped "512M" "50%" "php artisan schedule:work");
       ready.exec = workerRunning "schedule:work";
       after = [ "news:db-roles" ];
-      restart = { on = "always"; max = null; };
+      restart = workerRestart;
     };
   };
 
