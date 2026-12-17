@@ -28,8 +28,19 @@ use Illuminate\Support\Facades\Log;
  */
 class DigestGenerator
 {
-    /** At most this many points per briefing. */
-    private const MAX_ITEMS = 10;
+    /** At most this many points in a folder's briefing. */
+    private const int MAX_ITEMS = 10;
+
+    /** At most this many points in the briefing of "my feed", which spans all its folders. */
+    private const int MAX_ITEMS_MY_FEED = 20;
+
+    /**
+     * Output budget per point: about 200 tokens are used. The cap must stay
+     * well below thenews.ai.timeout (90 s at a slow 80 tokens/s): an answer
+     * that runs into the HTTP timeout is retried and not counted, while one
+     * that hits the cap ends cleanly and is paid for.
+     */
+    private const int TOKENS_PER_ITEM = 300;
 
     public function __construct(
         private readonly LanguageModel $model,
@@ -104,14 +115,16 @@ class DigestGenerator
             return null;
         }
 
+        $maxItems = $folder === null ? self::MAX_ITEMS_MY_FEED : self::MAX_ITEMS;
+
         try {
             $result = $this->model->structured(
                 model: $user->aiSettings()['digest_model'],
-                system: $this->system($user, myFeed: $folder === null),
+                system: $this->system($user, myFeed: $folder === null, maxItems: $maxItems),
                 prompt: $this->prompt($folder, $rows),
                 schema: $this->schema(),
                 effort: 'medium',
-                maxTokens: 4000,
+                maxTokens: $maxItems * self::TOKENS_PER_ITEM,
             );
         } catch (AiException $e) {
             Log::warning('Writing a briefing with Claude failed', ['folder_id' => $folder?->id, 'user_id' => $user->id, 'error' => $e->getMessage()]);
@@ -127,10 +140,10 @@ class DigestGenerator
             return null;
         }
 
-        return DB::transaction(function () use ($folder, $user, $start, $now, $rows, $result): Digest {
+        return DB::transaction(function () use ($folder, $user, $start, $now, $rows, $result, $maxItems): Digest {
             $this->budget->record($user, 'digest', $result);
 
-            return $this->store($folder, $user, $start, $now, $result->model, $this->items($result->data, $rows->pluck('entry_id')->all()));
+            return $this->store($folder, $user, $start, $now, $result->model, $this->items($result->data, $rows->pluck('entry_id')->all(), $maxItems));
         });
     }
 
@@ -203,7 +216,7 @@ class DigestGenerator
         return $rows->sortByDesc(fn (object $row): int => $row->relevance ?? -1)->values();
     }
 
-    private function system(User $user, bool $myFeed): string
+    private function system(User $user, bool $myFeed, int $maxItems): string
     {
         $interests = $user->aiSettings()['interests'];
         $interests = $interests !== ''
@@ -223,7 +236,7 @@ class DigestGenerator
             reader, or for the most relevant articles of all folders, from the articles in <articles>. Articles about the same event are grouped in a
             <story>; relevance (0–3) is how much the article matters to this reader.
 
-            Write between 3 and 10 points, the most important first. Each point covers one event:
+            Write between 3 and {$maxItems} points, the most important first. Each point covers one event:
             - headline: at most 80 characters, factual.
             - text: two or three sentences with what happened and why it matters. Only facts from
               the articles; neutral, no speculation, no judgement.
@@ -312,7 +325,7 @@ class DigestGenerator
      * @param  array<int, int>  $sentIds
      * @return list<array{headline: string, text: string, entry_ids: list<int>}>
      */
-    private function items(array $data, array $sentIds): array
+    private function items(array $data, array $sentIds, int $maxItems): array
     {
         $known = array_flip($sentIds);
         $items = [];
@@ -339,7 +352,7 @@ class DigestGenerator
                 'entry_ids' => array_slice($ids, 0, 20),
             ];
 
-            if (count($items) === self::MAX_ITEMS) {
+            if (count($items) === $maxItems) {
                 break;
             }
         }

@@ -233,6 +233,28 @@ test('the briefing of my feed keeps a share for every folder when there are too 
         ->and($call['system'])->toContain('Give every folder');
 });
 
+test('the briefing of my feed has up to twenty points, that of a folder up to ten', function () {
+    $this->folder->update(['ai_enabled' => true]);
+    $entry = deliver($this->user, $this->feed, ['title' => 'Stadtrat beschließt'], ['relevance' => 3]);
+    $answer = ['items' => array_map(
+        fn (int $i): array => ['headline' => "Punkt {$i}", 'text' => 'Text.', 'entry_ids' => [$entry->entry_id]],
+        range(1, 25),
+    )];
+    $this->model->answer($answer)->answer($answer);
+    $generator = app(DigestGenerator::class);
+
+    $myFeed = $generator->generate(null, $this->user);
+    $folder = $generator->generate($this->folder, $this->user);
+
+    [$myFeedCall, $folderCall] = $this->model->calls;
+    expect($myFeed->items)->toHaveCount(20)
+        ->and($myFeedCall['system'])->toContain('between 3 and 20 points')
+        ->and($folder->items)->toHaveCount(10)
+        ->and($folderCall['system'])->toContain('between 3 and 10 points')
+        // Twice the points need twice the room, or the answer is cut off (billed, but stored empty).
+        ->and($myFeedCall['maxTokens'])->toBe(2 * $folderCall['maxTokens']);
+});
+
 test('the scheduler queues the briefing of my feed only when it is turned on', function () {
     $this->travelTo(Carbon::parse('2026-12-09 06:05:00'));
     $this->folder->update(['digest_enabled' => false]);

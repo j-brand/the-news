@@ -17,7 +17,7 @@ final class FakeLanguageModel implements LanguageModel
     /** @var list<array<string, mixed>|AiException|Closure(string): array<string, mixed>> */
     private array $answers = [];
 
-    /** @var list<array{model: string, system: string, prompt: string, schema: array<string, mixed>, effort: string}> */
+    /** @var list<array{model: string, system: string, prompt: string, schema: array<string, mixed>, effort: string, maxTokens: int}> */
     public array $calls = [];
 
     public function __construct(public bool $available = true) {}
@@ -39,7 +39,7 @@ final class FakeLanguageModel implements LanguageModel
 
     public function structured(string $model, string $system, string $prompt, array $schema, string $effort, int $maxTokens): AiResult
     {
-        $this->calls[] = compact('model', 'system', 'prompt', 'schema', 'effort');
+        $this->calls[] = compact('model', 'system', 'prompt', 'schema', 'effort', 'maxTokens');
 
         if ($this->answers === []) {
             Assert::fail('Unexpected call to the language model.');
