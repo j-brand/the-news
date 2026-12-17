@@ -113,6 +113,8 @@ return [
         'window_hours' => 36,
         'max_open_stories' => 150,
         'summary_chars' => 300,
+        // The reader's latest verdicts ("more / less like this") sent along with every rating.
+        'feedback_examples' => 30,
         // Keeps a briefing call well below the timeout, also with Opus.
         'digest_max_entries' => 150,
         // Fixed, so rules can filter on them.

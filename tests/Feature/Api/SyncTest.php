@@ -4,6 +4,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserEntry;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -92,6 +93,30 @@ test('an incremental sync sends only rows written since the cursor', function ()
         ->and($states[$markedRead->entry_id]['is_read'])->toBeTrue()
         ->and($states[$markedRead->entry_id]['offline'])->toBeTrue()
         ->and($states[$hidden->entry_id]['offline'])->toBeFalse();
+});
+
+test('a verdict reaches the other devices with the next sync', function () {
+    $user = User::factory()->create();
+    $feed = Subscription::factory()->for($user)->create()->feed;
+    $judged = deliver($user, $feed, state: ['relevance' => 2, 'enriched_at' => now()]);
+    $unchanged = deliver($user, $feed);
+    stampTxids([100 => $judged, 101 => $unchanged]);
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), [
+        'client_now' => now()->toIso8601ZuluString('millisecond'),
+        'mutations' => [[
+            'id' => (string) Str::uuid(),
+            'type' => 'entry.feedback',
+            'client_ts' => now()->toIso8601ZuluString('millisecond'),
+            'entry_id' => $judged->entry_id,
+            'feedback' => -1,
+        ]],
+    ])->assertOk();
+
+    $response = $this->getJson(route('api.v1.sync', ['cursor' => '150']))->assertOk();
+
+    expect(syncedIds($response))->toBe([$judged->entry_id])
+        ->and($response->json('states.0.feedback'))->toBe(-1);
 });
 
 test('pages chain without gaps and keep the cursor of the first page', function () {

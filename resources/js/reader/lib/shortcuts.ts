@@ -1,7 +1,7 @@
 import { useEventListener } from '@vueuse/core';
 import { trans } from 'laravel-vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import type { EntryField, EntryView } from '../api/types';
+import type { EntryField, EntryView, Feedback } from '../api/types';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
 import { useSyncStore } from '../stores/sync';
@@ -14,6 +14,7 @@ export const SHORTCUTS: { keys: string; description: string }[] = [
     { keys: 'm', description: 'Mark as read / unread' },
     { keys: 's', description: 'Star' },
     { keys: 'b', description: 'Read later' },
+    { keys: '+ / -', description: 'More / less like this' },
     { keys: 'v', description: 'Open original' },
     { keys: 'Shift + A', description: 'Mark all as read' },
     { keys: 'r', description: 'Refresh' },
@@ -103,6 +104,15 @@ export function useReaderShortcuts(): void {
         }
     }
 
+    /** Only rated articles: others never reach Claude. */
+    function feedback(value: Feedback): void {
+        const entry = current();
+
+        if (typeof entry?.relevance === 'number') {
+            void entries.toggleFeedback(entry, value);
+        }
+    }
+
     const actions: Record<string, () => void> = {
         j: () => void step(1),
         k: () => void step(-1),
@@ -119,6 +129,8 @@ export function useReaderShortcuts(): void {
         m: () => toggle('read'),
         s: () => toggle('starred'),
         b: () => toggle('read_later'),
+        '+': () => feedback(1),
+        '-': () => feedback(-1),
         v: () => {
             const url = current()?.url;
 

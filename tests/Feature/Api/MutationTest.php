@@ -61,6 +61,45 @@ test('entry.set changes the flag and returns fresh counters', function (string $
     'read later' => ['read_later', 'is_read_later'],
 ]);
 
+test('entry.feedback stores the verdict and null takes it back', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    $userEntry = deliver($user, Subscription::factory()->for($user)->create()->feed);
+    $feedback = fn (?int $value, int $secondsAgo): array => [
+        'type' => 'entry.feedback',
+        'entry_id' => $userEntry->entry_id,
+        'feedback' => $value,
+        'client_ts' => now()->subSeconds($secondsAgo)->toIso8601ZuluString('millisecond'),
+    ];
+
+    $this->actingAs($user)->postJson(route('api.v1.mutations'), mutations([$feedback(-1, 10)]))->assertOk();
+    expect($userEntry->fresh()->feedback)->toBe(-1);
+
+    // An older verdict from another device loses.
+    $this->postJson(route('api.v1.mutations'), mutations([$feedback(1, 20)]))->assertOk();
+    expect($userEntry->fresh()->feedback)->toBe(-1);
+
+    $this->postJson(route('api.v1.mutations'), mutations([$feedback(null, 5)]))->assertOk();
+    expect($userEntry->fresh()->feedback)->toBeNull();
+});
+
+test('entry.feedback accepts only more or less and leaves other users alone', function () {
+    $owner = User::factory()->create();
+    $userEntry = deliver($owner, Subscription::factory()->for($owner)->create()->feed);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->postJson(route('api.v1.mutations'), mutations([['type' => 'entry.feedback', 'entry_id' => $userEntry->entry_id, 'feedback' => 2]]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['mutations.0.feedback']);
+    $this->postJson(route('api.v1.mutations'), mutations([['type' => 'entry.feedback', 'entry_id' => $userEntry->entry_id]]))
+        ->assertUnprocessable();
+    $this->postJson(route('api.v1.mutations'), mutations([['type' => 'entry.feedback', 'entry_id' => $userEntry->entry_id, 'feedback' => 1]]))
+        ->assertOk();
+
+    expect($userEntry->fresh()->feedback)->toBeNull();
+});
+
 test('the response contains counters after the change', function () {
     $user = User::factory()->create();
     $feed = Subscription::factory()->for($user)->create()->feed;

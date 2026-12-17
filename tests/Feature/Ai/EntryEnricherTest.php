@@ -238,6 +238,49 @@ test('the rating reaches offline clients and filters the list', function () {
     expect($ids->sort()->values()->all())->toBe(collect([$high->entry_id, $unrated->entry_id])->sort()->values()->all());
 });
 
+test('the latest verdicts on rated articles go along with every rating', function () {
+    config(['thenews.ai.feedback_examples' => 2]);
+    $rated = ['enriched_at' => now()->subDay(), 'created_at' => now()->subDays(2), 'is_read' => true];
+    newArticle($this->user, $this->feed, 'Android-Beta für Pixel', state: [...$rated, 'relevance' => 2, 'feedback' => -1, 'feedback_changed_at' => now()->subMinutes(5)]);
+    newArticle($this->user, $this->feed, 'Stadtrat beschließt Radweg', state: [...$rated, 'relevance' => 1, 'feedback' => 1, 'feedback_changed_at' => now()->subMinutes(1)]);
+    newArticle($this->user, $this->feed, 'Älteres Urteil', state: [...$rated, 'feedback' => 1, 'feedback_changed_at' => now()->subHour()]);
+    newArticle($this->user, $this->feed, 'Nie eingeordnet', state: ['is_read' => true, 'feedback' => 1, 'feedback_changed_at' => now()]);
+    $off = Folder::factory()->for($this->user)->create(['ai_enabled' => false]);
+    newArticle($this->user, Subscription::factory()->for($this->user)->create(['folder_id' => $off->id])->feed, 'KI inzwischen aus', state: [...$rated, 'feedback' => 1, 'feedback_changed_at' => now()]);
+    $stranger = User::factory()->create();
+    newArticle($stranger, Subscription::factory()->for($stranger)->create()->feed, 'Fremdes Urteil', state: [...$rated, 'feedback' => 1, 'feedback_changed_at' => now()]);
+    $new = newArticle($this->user, $this->feed, 'Android-Beta für Samsung');
+    $this->model->answer(rating([['id' => $new->entry_id, 'story' => 'new:1']], [['key' => 'new:1', 'label' => 'Beta']]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    // Data from third-party feeds stays in the user prompt; the system prompt only explains it.
+    ['system' => $system, 'prompt' => $prompt] = $this->model->calls[0];
+    expect($system)->not->toContain('Stadtrat')
+        ->and($prompt)->toContain('<article verdict="more" rated="1" topic="" feed="')
+        ->and($prompt)->toContain('<title>Stadtrat beschließt Radweg</title>')
+        ->and($prompt)->toContain('<article verdict="less" rated="2"')
+        // Newest first, limited.
+        ->and(strpos($prompt, 'Stadtrat'))->toBeLessThan(strpos($prompt, 'Android-Beta für Pixel'))
+        ->and($prompt)->not->toContain('Älteres Urteil')
+        // Unrated titles never went to Claude, a folder with AI turned off stays away from it,
+        // and other users' verdicts are none of its business.
+        ->and($prompt)->not->toContain('Nie eingeordnet')
+        ->and($prompt)->not->toContain('KI inzwischen aus')
+        ->and($prompt)->not->toContain('Fremdes Urteil')
+        ->and(app(EntryEnricher::class)->verdictCounts($this->user))->toBe(['more' => 2, 'less' => 1]);
+});
+
+test('without verdicts the rating is asked for as before', function () {
+    $new = newArticle($this->user, $this->feed, 'Neues Stadion in Leipzig');
+    $this->model->answer(rating([['id' => $new->entry_id, 'story' => 'new:1']], [['key' => 'new:1', 'label' => 'Stadion']]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    expect($this->model->calls[0]['prompt'])->not->toContain('<feedback>')
+        ->and($this->model->calls[0]['prompt'])->toStartWith('<stories>');
+});
+
 test('the AI settings are stored', function () {
     $this->actingAs($this->user);
     $undoRepeaterFake = Repeater::fake();

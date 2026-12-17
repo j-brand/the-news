@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\TestNotification;
 use App\Services\Ai\AiBudget;
+use App\Services\Ai\EntryEnricher;
 use App\Services\Ai\LanguageModel;
 use App\Support\ExpiryOptions;
 use BackedEnum;
@@ -184,9 +185,25 @@ class Settings extends Page implements HasTable
                     ->placeholder(__("Most important:\n- local news from Leipzig\n- federal politics\nAlso important:\n- data protection, Linux, science\nNot interested:\n- sports, celebrities, stock prices"))
                     ->rows(12)
                     ->autosize()
-                    ->maxLength(2000),
+                    ->maxLength(2000)
+                    ->helperText(fn (): string => $this->feedbackSummary()),
             ])
             ->disabled(fn (): bool => ! app(LanguageModel::class)->available());
+    }
+
+    /**
+     * How the verdicts from the reader ("more / less like this") work, with
+     * the numbers Claude gets to choose from.
+     */
+    private function feedbackSummary(): string
+    {
+        $counts = app(EntryEnricher::class)->verdictCounts($this->user());
+
+        return __('In the reader, "More like this" and "Less like this" show Claude by example what you mean. Your latest :limit verdicts go along with every rating. So far: :more more, :less less.', [
+            'limit' => (string) config('thenews.ai.feedback_examples'),
+            'more' => (string) $counts['more'],
+            'less' => (string) $counts['less'],
+        ]);
     }
 
     private function aiSection(): Section

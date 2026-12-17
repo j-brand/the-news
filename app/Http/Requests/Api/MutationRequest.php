@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api;
 
 use App\Enums\EntryView;
+use App\Models\UserEntry;
 use App\Services\Sync\MutationApplier;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,10 +24,12 @@ class MutationRequest extends FormRequest
             'user_id' => ['nullable', 'integer'],
             'mutations' => ['required', 'array', 'max:500'],
             'mutations.*.id' => ['required', 'uuid'],
-            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read', 'entry.tag', 'entry.untag', 'link.save'])],
+            'mutations.*.type' => ['required', Rule::in(['entry.set', 'entries.mark_read', 'entry.tag', 'entry.untag', 'entry.feedback', 'link.save'])],
             'mutations.*.client_ts' => ['required', 'date'],
 
-            'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set,entry.tag,entry.untag', 'integer'],
+            'mutations.*.entry_id' => ['required_if:mutations.*.type,entry.set,entry.tag,entry.untag,entry.feedback', 'integer'],
+            // null takes the verdict back.
+            'mutations.*.feedback' => ['present_if:mutations.*.type,entry.feedback', 'nullable', 'integer', Rule::in(array_keys(UserEntry::FEEDBACK))],
             'mutations.*.tag' => ['required_if:mutations.*.type,entry.tag', 'nullable', 'string', 'max:50'],
             'mutations.*.tag_id' => ['nullable', 'integer'],
             'mutations.*.url' => ['required_if:mutations.*.type,link.save', 'nullable', 'string', 'max:2000', 'url:http,https'],

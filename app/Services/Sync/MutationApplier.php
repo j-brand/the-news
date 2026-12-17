@@ -40,7 +40,7 @@ class MutationApplier
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag'|'link.save', client_ts: string, entry_id?: int, field?: string, value?: bool, tag?: string, tag_id?: int, url?: string, title?: string|null, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
+     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag'|'entry.feedback'|'link.save', client_ts: string, entry_id?: int, field?: string, value?: bool, feedback?: int|null, tag?: string, tag_id?: int, url?: string, title?: string|null, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
      * @return array{applied: list<string>, skipped: list<string>}
      */
     public function apply(User $user, CarbonImmutable $clientNow, array $mutations): array
@@ -73,6 +73,7 @@ class MutationApplier
                     'entries.mark_read' => $this->markRead($user, $mutation, $at),
                     'entry.tag' => $this->tag($user, $mutation),
                     'entry.untag' => $this->untag($user, $mutation),
+                    'entry.feedback' => $this->setFeedback($user, $mutation, $at),
                     'link.save' => $this->saveLink($user, $mutation, $at),
                 };
 
@@ -102,6 +103,22 @@ class MutationApplier
         if ($changed > 0 && $value && $column === 'is_read_later') {
             FetchFullTextJob::queueMissing([(int) ($mutation['entry_id'] ?? 0)]);
         }
+    }
+
+    /**
+     * "More / less like this" for Claude's rating of new articles (EntryEnricher);
+     * null takes it back. Last write wins, like the flags.
+     *
+     * @param  array{entry_id?: int, feedback?: int|null}  $mutation
+     */
+    private function setFeedback(User $user, array $mutation, CarbonImmutable $at): void
+    {
+        $query = UserEntry::query()
+            ->where('user_id', $user->id)
+            ->where('entry_id', $mutation['entry_id'] ?? 0);
+
+        $this->newerThan($query, 'feedback_changed_at', $at)
+            ->update(['feedback' => $mutation['feedback'] ?? null, 'feedback_changed_at' => Postgres::timestamp($at)]);
     }
 
     /**

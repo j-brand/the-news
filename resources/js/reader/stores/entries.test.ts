@@ -177,3 +177,40 @@ describe('Claude ratings', () => {
         });
     });
 });
+
+describe('verdicts for Claude', () => {
+    beforeEach(async () => {
+        await db.entries.put(stored(1, 11, { relevance: 2 }));
+    });
+
+    it('stores the verdict on the device and queues it for the server', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        const entry = entries.find(1)!;
+
+        await entries.toggleFeedback(entry, -1);
+
+        expect(entry.feedback).toBe(-1);
+        expect((await db.entries.get(1))?.feedback).toBe(-1);
+        const [item] = await db.outbox.toArray();
+        expect(item.mutation).toMatchObject({
+            type: 'entry.feedback',
+            entry_id: 1,
+            feedback: -1,
+        });
+    });
+
+    it('takes the verdict back when it is given again', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        const entry = entries.find(1)!;
+
+        await entries.toggleFeedback(entry, 1);
+        await entries.toggleFeedback(entry, 1);
+
+        expect(entry.feedback).toBeNull();
+        expect((await db.entries.get(1))?.feedback).toBeNull();
+        const queued = (await db.outbox.toArray()).map((item) => item.mutation);
+        expect(queued).toMatchObject([{ feedback: 1 }, { feedback: null }]);
+    });
+});

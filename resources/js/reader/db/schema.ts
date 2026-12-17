@@ -90,6 +90,18 @@ class ReaderDatabase extends Dexie {
                         entry.audio ??= null;
                     }),
             );
+
+        // "More / less like this": rows stored before it have no verdict.
+        this.version(5)
+            .stores({})
+            .upgrade((tx) =>
+                tx
+                    .table<StoredEntry, number>('entries')
+                    .toCollection()
+                    .modify((entry) => {
+                        entry.feedback ??= null;
+                    }),
+            );
     }
 }
 

@@ -162,6 +162,7 @@ export async function applyStates(states: EntryState[]): Promise<void> {
                       is_read_later: state.is_read_later,
                       read_changed_at: state.read_changed_at,
                       tag_ids: state.tag_ids ?? [],
+                      feedback: state.feedback ?? null,
                   };
 
             // Last-write-wins for "read" on the device too: covers "mark all as
@@ -203,6 +204,7 @@ export async function applyStates(states: EntryState[]): Promise<void> {
                 read_changed_at: state.read_changed_at,
                 content_rev: state.content_rev,
                 tag_ids: state.tag_ids ?? [],
+                feedback: state.feedback ?? null,
                 feed_title: '',
                 title: null,
                 url: null,

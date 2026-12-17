@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { expect, it } from 'vite-plus/test';
 
-it('gives rows stored before ratings and the player existed empty ones', async () => {
+it('gives rows stored before ratings, the player and verdicts existed empty ones', async () => {
     const old = new Dexie('the-news');
     old.version(2).stores({
         entries: 'id, [published_at+id], feed_id',
@@ -25,5 +25,6 @@ it('gives rows stored before ratings and the player existed empty ones', async (
         topic: null,
         ai_summary: null,
         audio: null,
+        feedback: null,
     });
 });

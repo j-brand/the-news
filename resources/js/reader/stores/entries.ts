@@ -5,6 +5,7 @@ import { fetchEntries, fetchSearch } from '../api/client';
 import type {
     Entry,
     EntryField,
+    Feedback,
     ListScope,
     Mutation,
     SearchFilters,
@@ -240,6 +241,7 @@ export const useEntriesStore = defineStore('entries', () => {
                       is_read_later: stored.is_read_later,
                       read_changed_at: stored.read_changed_at,
                       tag_ids: stored.tag_ids ?? row.tag_ids,
+                      feedback: stored.feedback ?? null,
                   }
                 : row;
         });
@@ -279,6 +281,7 @@ export const useEntriesStore = defineStore('entries', () => {
                     is_starred: row.is_starred,
                     is_read_later: row.is_read_later,
                     read_changed_at: row.read_changed_at,
+                    feedback: row.feedback ?? null,
                     // Ratings arrive minutes after the entry.
                     relevance: row.relevance ?? null,
                     topic: row.topic ?? null,
@@ -394,6 +397,50 @@ export const useEntriesStore = defineStore('entries', () => {
             entry.read_changed_at = previousChangedAt;
             adjustCounters(entry, field, !value);
         }
+    }
+
+    /**
+     * "More / less like this": Claude takes the latest verdicts into account
+     * when rating new articles. null takes the verdict back.
+     */
+    async function setFeedback(
+        entry: Entry,
+        value: Feedback | null,
+    ): Promise<void> {
+        const previous = entry.feedback ?? null;
+
+        if (previous === value) {
+            return;
+        }
+
+        entry.feedback = value;
+
+        const stored = await commit(async () => {
+            await db.entries.update(entry.id, { feedback: value });
+            await enqueue(
+                mutation({
+                    type: 'entry.feedback',
+                    entry_id: entry.id,
+                    feedback: value,
+                }),
+            );
+        });
+
+        if (!stored) {
+            entry.feedback = previous;
+        } else if (value !== null) {
+            // The effect only shows on articles still to come.
+            toast.success(
+                value === 1
+                    ? trans('Noted: similar new articles will rank higher.')
+                    : trans('Noted: similar new articles will rank lower.'),
+            );
+        }
+    }
+
+    /** Sets the verdict, or takes it back when it is already set. */
+    function toggleFeedback(entry: Entry, value: Feedback): Promise<void> {
+        return setFeedback(entry, entry.feedback === value ? null : value);
     }
 
     async function addTag(entry: Entry, name: string): Promise<void> {
@@ -592,6 +639,8 @@ export const useEntriesStore = defineStore('entries', () => {
         find,
         setFlag,
         toggle,
+        setFeedback,
+        toggleFeedback,
         addTag,
         removeTag,
         saveLink,

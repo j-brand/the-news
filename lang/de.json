@@ -798,5 +798,14 @@
     "Write My feed digest now": "Lagebild für Mein Feed jetzt erstellen",
     "No digest possible: the API key is missing or the monthly budget is used up.": "Kein Lagebild möglich: Der API-Schlüssel fehlt oder das Monatsbudget ist aufgebraucht.",
     "The digest is being written.": "Das Lagebild wird erstellt.",
-    "It appears in the reader in a minute or two, if new articles arrived since the last one.": "Es erscheint in ein bis zwei Minuten im Reader, sofern seit dem letzten neue Artikel gekommen sind."
+    "It appears in the reader in a minute or two, if new articles arrived since the last one.": "Es erscheint in ein bis zwei Minuten im Reader, sofern seit dem letzten neue Artikel gekommen sind.",
+    "Claude: relevance :value of 3": "Claude: Relevanz :value von 3",
+    "More like this": "Mehr davon",
+    "Less like this": "Weniger davon",
+    "More / less like this": "Mehr / weniger davon",
+    "Claude rates similar new articles higher": "Claude stuft ähnliche neue Artikel höher ein",
+    "Claude rates similar new articles lower": "Claude stuft ähnliche neue Artikel niedriger ein",
+    "Noted: similar new articles will rank higher.": "Gemerkt: Ähnliche neue Artikel werden höher eingestuft.",
+    "Noted: similar new articles will rank lower.": "Gemerkt: Ähnliche neue Artikel werden niedriger eingestuft.",
+    "In the reader, \"More like this\" and \"Less like this\" show Claude by example what you mean. Your latest :limit verdicts go along with every rating. So far: :more more, :less less.": "Im Reader zeigst du Claude mit „Mehr davon“ und „Weniger davon“ an Beispielen, was du meinst. Deine letzten :limit Urteile gehen bei jeder Einordnung mit. Bisher: :more × mehr, :less × weniger."
 }

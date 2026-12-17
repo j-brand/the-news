@@ -126,7 +126,12 @@ export type Entry = {
     read_changed_at: string | null;
     content_rev: number;
     tag_ids: number[];
+    /** The reader's verdict for Claude's rating; missing from servers before the feature. */
+    feedback?: Feedback | null;
 } & EntryRating;
+
+/** "More like this" (1) or "less like this" (-1). */
+export type Feedback = 1 | -1;
 
 /**
  * Claude's rating (folders with AI turned on); arrives some minutes after
@@ -187,6 +192,7 @@ export type Mutation = { id: string; client_ts: string } & (
     | { type: 'entry.set'; entry_id: number; field: EntryField; value: boolean }
     | { type: 'entry.tag'; entry_id: number; tag: string }
     | { type: 'entry.untag'; entry_id: number; tag_id?: number; tag?: string }
+    | { type: 'entry.feedback'; entry_id: number; feedback: Feedback | null }
     | { type: 'link.save'; url: string; title?: string }
     | {
           type: 'entries.mark_read';
@@ -214,6 +220,7 @@ export type EntryState = Pick<
     | 'read_changed_at'
     | 'content_rev'
     | 'tag_ids'
+    | 'feedback'
 > &
     EntryRating & {
         saved_search_ids: number[];

@@ -62,7 +62,7 @@ class PullService
             ->select([
                 'user_entries.id', 'entry_id', 'feed_id', 'published_at',
                 'is_read', 'is_starred', 'is_read_later', 'read_changed_at', 'content_rev',
-                'story_id', 'relevance', 'topic', 'ai_summary',
+                'story_id', 'relevance', 'topic', 'ai_summary', 'feedback',
             ])
             ->selectRaw('('.self::OFFLINE_CONDITION.') as offline', $this->offlineBindings($user))
             ->selectRaw(
@@ -104,6 +104,7 @@ class PullService
                 'relevance' => $row->relevance,
                 'topic' => $row->topic,
                 'ai_summary' => $row->ai_summary,
+                'feedback' => $row->feedback,
                 // False: the client drops the entry (hidden, read long ago, …).
                 'offline' => (bool) $row->getAttribute('offline'),
             ])->all()),

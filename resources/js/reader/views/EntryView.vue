@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchDuplicates, fetchEntry, fetchFullText } from '../api/client';
 import type { DuplicateLink, Entry, EntryDetail } from '../api/types';
+import EntryFeedback from '../components/EntryFeedback.vue';
 import ReadingSettings from '../components/ReadingSettings.vue';
 import TagEditor from '../components/TagEditor.vue';
 import { db } from '../db/schema';
@@ -486,6 +487,11 @@ const { lengthX, lengthY } = useSwipe(scroller, {
                     </template>
                 </p>
                 <TagEditor :entry="entry" />
+                <!-- Only rated articles: others never reach Claude. -->
+                <EntryFeedback
+                    v-if="typeof entry.relevance === 'number'"
+                    :entry="entry"
+                />
 
                 <div
                     v-if="audio"

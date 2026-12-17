@@ -33,6 +33,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $topic
  * @property string|null $ai_summary
  * @property Carbon|null $enriched_at
+ * @property int|null $feedback 1: more like this, -1: less like this (see UserEntry::FEEDBACK)
+ * @property Carbon|null $feedback_changed_at
  * @property Carbon $created_at
  * @property-read Entry $entry
  */
@@ -41,6 +43,7 @@ use Illuminate\Support\Carbon;
     'is_read', 'is_starred', 'is_read_later', 'is_hidden', 'hidden_reason', 'duplicate_of_entry_id',
     'read_changed_at', 'starred_changed_at', 'read_later_changed_at',
     'story_id', 'relevance', 'topic', 'ai_summary', 'enriched_at',
+    'feedback', 'feedback_changed_at',
 ])]
 class UserEntry extends Model
 {
@@ -48,6 +51,9 @@ class UserEntry extends Model
     use HasFactory;
 
     public const UPDATED_AT = null;
+
+    /** The reader's verdicts on an article, as Claude is told about them. */
+    public const array FEEDBACK = [1 => 'more', -1 => 'less'];
 
     /**
      * Get the attributes that should be cast.
@@ -66,6 +72,7 @@ class UserEntry extends Model
             'enriched_at' => 'datetime',
             'starred_changed_at' => 'datetime',
             'read_later_changed_at' => 'datetime',
+            'feedback_changed_at' => 'datetime',
         ];
     }
 

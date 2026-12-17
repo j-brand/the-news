@@ -42,6 +42,7 @@ class EntryResource extends JsonResource
             'relevance' => $this->relevance,
             'topic' => $this->topic,
             'ai_summary' => $this->ai_summary,
+            'feedback' => $this->feedback,
         ];
     }
 }
