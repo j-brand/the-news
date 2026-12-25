@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -58,6 +59,12 @@ class SecurityController extends Controller
         $request->user()->update([
             'password' => $request->password,
         ]);
+
+        // Renews this device's "remember me" cookie, which holds the old password's hash;
+        // all other sessions end with their next request (AuthenticateSession).
+        Auth::logoutOtherDevices($request->password);
+        // A copied session cookie of this device ends, too.
+        $request->session()->regenerate(destroy: true);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 
