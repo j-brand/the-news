@@ -59,8 +59,8 @@ test('new articles of AI folders are rated, grouped and summarised', function ()
     $b = newArticle($this->user, $this->feed, 'Haushalt: Einigung in der Nacht');
     $c = newArticle($this->user, $this->feed, 'Neues Stadion in Leipzig');
     $this->model->answer(rating([
-        ['id' => $a->entry_id, 'story' => (string) $old->id, 'relevance' => 3, 'topic' => 'Politik', 'summary' => 'Die Koalition hat sich geeinigt.'],
-        ['id' => $b->entry_id, 'story' => (string) $old->id],
+        ['id' => $a->entry_id, 'story_label' => 'Haushaltsstreit', 'story' => (string) $old->id, 'relevance' => 3, 'topic' => 'Politik', 'summary' => 'Die Koalition hat sich geeinigt.'],
+        ['id' => $b->entry_id, 'story_label' => 'Haushaltsstreit', 'story' => (string) $old->id],
         ['id' => $c->entry_id, 'story' => 'new:1', 'relevance' => 1, 'topic' => 'Sport'],
     ], [['key' => 'new:1', 'label' => 'Stadionneubau Leipzig']]));
 
@@ -123,6 +123,27 @@ test('answers about other entries or other users stories are ignored', function 
         ->and($missing->fresh()->enriched_at)->not->toBeNull()
         ->and(Story::query()->count())->toBe(1);
 });
+
+test('an open story counts only together with its label', function (string $label, string $expected) {
+    $pension = Story::query()->create(['user_id' => $this->user->id, 'label' => 'Bundestag beschließt „Rentenpaket“', 'last_entry_at' => now()->subHour()]);
+    $privacy = Story::query()->create(['user_id' => $this->user->id, 'label' => 'Digitalcourage klagt gegen Müller & Co wegen <iframe>-Tracking', 'last_entry_at' => now()->subHour()]);
+    $article = newArticle($this->user, $this->feed, 'Verein zieht vor Gericht');
+    $this->model->answer(rating([['id' => $article->entry_id, 'story_label' => $label, 'story' => (string) $pension->id]]));
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    $story = Story::query()->findOrFail($article->fresh()->story_id);
+    expect($story->label)->toBe(match ($expected) {
+        'the given id' => $pension->label,
+        'the labelled story' => $privacy->label,
+        'a story of its own' => 'Verein zieht vor Gericht',
+    });
+})->with([
+    'label and id agree' => ['Bundestag beschließt "Rentenpaket"', 'the given id'],
+    'neighbouring id, label of another story' => ['Digitalcourage klagt gegen Müller &amp; Co wegen -Tracking', 'the labelled story'],
+    'label of no open story' => ['Digitalcourage gewinnt', 'a story of its own'],
+    'no label' => ['', 'a story of its own'],
+]);
 
 test('a failed call leaves the batch pending', function () {
     $row = newArticle($this->user, $this->feed, 'Noch offen');

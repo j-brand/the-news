@@ -19,6 +19,10 @@ use stdClass;
  * not touched the story yet; once they read, starred or saved one of its
  * articles, that one stays. Rows the user changed themselves are never
  * marked, and rows marked once stay marked (no flipping back and forth).
+ *
+ * Outlets report the same news with more or less substance, so their ratings
+ * differ. The article that stays takes over the highest one: otherwise news
+ * rated relevant would vanish from "my feed" behind a version that was not.
  */
 class StoryDeduplicator
 {
@@ -26,18 +30,20 @@ class StoryDeduplicator
 
     /**
      * @param  list<int>  $storyIds  stories that got new articles
+     * @return array<int, int> raised ratings by entry id
      */
-    public function apply(User $user, array $storyIds): void
+    public function apply(User $user, array $storyIds): array
     {
         $settings = $user->aiSettings();
 
         if (! $settings['merge_stories'] || $storyIds === []) {
-            return;
+            return [];
         }
 
         $preference = array_flip($settings['preferred_feeds']);
         $action = $user->duplicateSettings()['action'];
         $outcomes = [];
+        $raised = [];
 
         $rows = DB::table('user_entries')
             ->where('user_id', $user->id)
@@ -47,7 +53,7 @@ class StoryDeduplicator
             ->where('is_hidden', false)
             ->orderBy('created_at')
             ->orderBy('id')
-            ->get(['entry_id', 'feed_id', 'story_id', 'is_read', 'is_starred', 'is_read_later', 'read_changed_at', 'starred_changed_at', 'read_later_changed_at'])
+            ->get(['entry_id', 'feed_id', 'story_id', 'relevance', 'is_read', 'is_starred', 'is_read_later', 'read_changed_at', 'starred_changed_at', 'read_later_changed_at'])
             ->groupBy('story_id');
 
         foreach ($rows as $story) {
@@ -59,6 +65,7 @@ class StoryDeduplicator
             $kept = $touched->first() ?? $story
                 ->sortBy(fn (stdClass $row): int => $preference[$row->feed_id] ?? PHP_INT_MAX)
                 ->first();
+            $highest = $kept->relevance;
 
             foreach ($story as $row) {
                 if ($row->entry_id === $kept->entry_id || self::touched($row)) {
@@ -68,11 +75,25 @@ class StoryDeduplicator
                 $outcome = new RuleOutcome;
                 $outcome->markDuplicateOf($kept->entry_id, $action);
                 $outcomes[$row->entry_id] = $outcome;
+                $highest = max($highest, $row->relevance);
+            }
+
+            if ($highest !== $kept->relevance) {
+                $raised[$kept->entry_id] = $highest;
             }
         }
 
         // Guarded: a read state the user set in the meantime is not overwritten.
         $this->persister->persist($user->id, $outcomes, guarded: true);
+
+        foreach ($raised as $entryId => $relevance) {
+            DB::table('user_entries')
+                ->where('user_id', $user->id)
+                ->where('entry_id', $entryId)
+                ->update(['relevance' => $relevance]);
+        }
+
+        return $raised;
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserEntry;
 use App\Services\Rules\SubscriberProcessor;
 use App\Support\Postgres;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -109,8 +110,15 @@ class EntryEnricher
         DB::transaction(function () use ($user, $rows, $stories, $result): void {
             $this->budget->record($user, 'enrich', $result);
             $storyIds = $this->store($user, $rows, $stories, $result->data);
-            $this->deduplicator->apply($user, $storyIds);
-            $this->processor->processRated($user->id, $rows);
+            $raised = $this->deduplicator->apply($user, $storyIds);
+            // Rules see the raised rating, also on articles rated in an earlier batch.
+            $this->processor->processRated($user->id, $rows
+                ->whereNotIn('entry_id', array_keys($raised))
+                ->concat(UserEntry::query()
+                    ->where('user_id', $user->id)
+                    ->whereIn('entry_id', array_keys($raised))
+                    ->where('is_read', false)
+                    ->get()));
         });
 
         return $rows->count();
@@ -219,9 +227,11 @@ class EntryEnricher
                of its own, even when it is about the same event.
                Outlets word the same news differently: compare the facts (people, places, numbers,
                decisions), not the wording. Compare each article with the article titles listed under
-               the stories in <stories>, not only with their labels, and use the id of the story that
-               reports the same event. Otherwise use a new key "new:1", "new:2", …; articles of this
-               batch reporting the same event share one new key. Every article gets a story.
+               the stories in <stories>, not only with their labels. When one reports the same event,
+               first copy its label word for word into story_label, then give the id in front of that
+               very label as story; an id that does not belong to the copied label is discarded.
+               Otherwise leave story_label empty and use a new key "new:1", "new:2", …; articles of
+               this batch reporting the same event share one new key. Every article gets a story.
             2. relevance for this reader, as an integer:
                3 = matches a stated interest closely or is major news,
                2 = relevant, 1 = marginal, 0 = something the reader excludes or would not care about.
@@ -335,9 +345,11 @@ class EntryEnricher
                     'items' => [
                         'type' => 'object',
                         'additionalProperties' => false,
-                        'required' => ['id', 'story', 'relevance', 'topic', 'summary'],
+                        'required' => ['id', 'story_label', 'story', 'relevance', 'topic', 'summary'],
                         'properties' => [
                             'id' => ['type' => 'integer'],
+                            // Before the id: the model settles on the event first, and store() can check the id against it.
+                            'story_label' => ['type' => 'string', 'description' => 'Label of the existing story, copied word for word; empty for a new story.'],
                             'story' => ['type' => 'string', 'description' => 'Id of an existing story or a new key like "new:1".'],
                             'relevance' => ['type' => 'integer', 'enum' => [0, 1, 2, 3]],
                             'topic' => ['type' => 'string', 'enum' => array_values((array) config('thenews.ai.topics'))],
@@ -366,6 +378,11 @@ class EntryEnricher
      * stories) is ignored. Rows the answer left out count as rated without
      * values, so they are not sent again.
      *
+     * The model sometimes picks the id next to the one it means, which would
+     * hide an article behind unrelated news. So an open story counts only
+     * together with its label; an article without a matching one gets a
+     * story of its own and stays visible.
+     *
      * @param  Collection<int, UserEntry>  $rows
      * @param  Collection<int, Story>  $stories
      * @param  array<string, mixed>  $data
@@ -375,7 +392,7 @@ class EntryEnricher
     {
         $now = now();
         $rowsByEntry = $rows->keyBy('entry_id');
-        $openStories = $stories->pluck('id')->flip();
+        $openLabels = $stories->mapWithKeys(fn (Story $story): array => [$story->id => self::comparable(PromptText::clean($story->label, 120))])->all();
         $topics = (array) config('thenews.ai.topics');
         $labels = [];
 
@@ -398,8 +415,9 @@ class EntryEnricher
             $story = is_string($item['story'] ?? null) ? trim($item['story']) : '';
             $storyId = null;
 
-            if (ctype_digit($story) && $openStories->has((int) $story)) {
-                $storyId = (int) $story;
+            if (ctype_digit($story) && isset($openLabels[(int) $story])) {
+                $storyId = self::confirmedStory((int) $story, $item['story_label'] ?? null, $openLabels)
+                    ?? $this->ownStory($user, $rowsByEntry[$entryId], $now);
             } elseif (str_starts_with($story, 'new:')) {
                 $storyId = $created[$story] ??= Story::query()->create([
                     'user_id' => $user->id,
@@ -436,5 +454,46 @@ class EntryEnricher
         }
 
         return $usedStories;
+    }
+
+    /**
+     * The open story the model means: the one with the given id if the label
+     * is that story's, otherwise the only one with that label.
+     *
+     * @param  array<int, string>  $openLabels  comparable labels by story id
+     */
+    private static function confirmedStory(int $id, mixed $label, array $openLabels): ?int
+    {
+        $label = is_string($label) ? self::comparable($label) : '';
+
+        if ($label === '') {
+            return null;
+        }
+
+        if ($openLabels[$id] === $label) {
+            return $id;
+        }
+
+        $matches = array_keys($openLabels, $label, true);
+
+        return count($matches) === 1 ? $matches[0] : null;
+    }
+
+    private function ownStory(User $user, UserEntry $row, CarbonInterface $now): int
+    {
+        return Story::query()->create([
+            'user_id' => $user->id,
+            'label' => mb_substr((string) $row->entry->title, 0, 120),
+            'last_entry_at' => $now,
+        ])->id;
+    }
+
+    /**
+     * A label as shown in the prompt or copied from it, without case, punctuation
+     * and HTML escaping: copies differ in quotation marks, dashes and "&amp;".
+     */
+    private static function comparable(string $label): string
+    {
+        return trim((string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower(html_entity_decode($label, ENT_QUOTES | ENT_HTML5))));
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Models\Feed;
 use App\Models\Folder;
+use App\Models\Rule;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserEntry;
@@ -48,7 +49,7 @@ function rateIntoStory(FakeLanguageModel $model, UserEntry $member): void
 
         return [
             'entries' => array_map(fn (string $id) => [
-                'id' => (int) $id, 'story' => (string) $member->fresh()->story_id, 'relevance' => 2, 'topic' => 'Politik', 'summary' => 'Kurz.',
+                'id' => (int) $id, 'story_label' => 'Haushalt beschlossen', 'story' => (string) $member->fresh()->story_id, 'relevance' => 2, 'topic' => 'Politik', 'summary' => 'Kurz.',
             ], $ids[1]),
             'new_stories' => [],
         ];
@@ -111,6 +112,44 @@ test('once the user has read an article of the story, it stays the one shown', f
 
     expect($later->fresh()->duplicate_of_entry_id)->toBe($read->entry_id)
         ->and($read->fresh()->duplicate_of_entry_id)->toBeNull();
+});
+
+test('the article that stays takes over the highest rating of those set aside', function () {
+    $this->model->answer(function (string $prompt): array {
+        preg_match_all('/<article id="(\d+)"/', $prompt, $ids);
+
+        return [
+            'entries' => array_map(fn (string $id, int $i) => [
+                'id' => (int) $id, 'story' => 'new:1', 'relevance' => [1, 3][$i], 'topic' => 'Politik', 'summary' => 'Kurz.',
+            ], $ids[1], array_keys($ids[1])),
+            'new_stories' => [['key' => 'new:1', 'label' => 'Haushalt beschlossen']],
+        ];
+    });
+    Rule::factory()->for($this->user)->matching('relevance', 'gte', 3)->doing([['type' => 'star']])->create();
+    $first = article($this->user, $this->tagesschau, 'Knapp gemeldet', ['created_at' => now()->subMinutes(10)]);
+    $second = article($this->user, $this->spiegel, 'Ausführlich berichtet');
+
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    expect($first->fresh())->relevance->toBe(3)->is_hidden->toBeFalse()->is_starred->toBeTrue()
+        ->and($second->fresh()->duplicate_of_entry_id)->toBe($first->entry_id);
+});
+
+test('rules on the rating also run on an earlier article whose rating is raised', function () {
+    Rule::factory()->for($this->user)->matching('relevance', 'gte', 2)->doing([['type' => 'star']])->create();
+    $first = article($this->user, $this->tagesschau, 'Haushalt', ['created_at' => now()->subMinutes(10)]);
+    $this->model->answer([
+        'entries' => [['id' => $first->entry_id, 'story' => 'new:1', 'relevance' => 1, 'topic' => 'Politik', 'summary' => 'Kurz.']],
+        'new_stories' => [['key' => 'new:1', 'label' => 'Haushalt beschlossen']],
+    ]);
+    app(EntryEnricher::class)->enrichNext($this->user);
+    expect($first->fresh()->is_starred)->toBeFalse();
+
+    article($this->user, $this->spiegel, 'Haushalt im Detail');
+    rateIntoStory($this->model, $first);
+    app(EntryEnricher::class)->enrichNext($this->user);
+
+    expect($first->fresh())->relevance->toBe(2)->is_starred->toBeTrue();
 });
 
 test('articles the user starred are never set aside', function () {
