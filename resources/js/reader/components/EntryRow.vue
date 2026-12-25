@@ -9,6 +9,7 @@ import {
     SEARCH_TERM_COLOR,
     splitHighlights,
 } from '../lib/highlight';
+import { isCancelled, startsAtScreenEdge } from '../lib/swipe';
 import { formatRelative } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
@@ -58,24 +59,32 @@ const to = computed(() => ({
 const row = ref<HTMLElement | null>(null);
 const offset = ref(0);
 let swiped = false;
+let ignoreSwipe = false;
 
 // Swipe left toggles read, swipe right toggles starred.
 const { isSwiping, lengthX, lengthY } = useSwipe(row, {
     threshold: 10,
     // A swipe produces no click on touch screens, so forget it on the next touch.
-    onSwipeStart() {
+    onSwipeStart(event) {
         swiped = false;
+        ignoreSwipe = startsAtScreenEdge(event);
     },
     onSwipe() {
-        if (Math.abs(lengthX.value) > Math.abs(lengthY.value)) {
+        if (!ignoreSwipe && Math.abs(lengthX.value) > Math.abs(lengthY.value)) {
             offset.value = Math.max(-120, Math.min(120, -lengthX.value));
         }
     },
-    onSwipeEnd() {
+    onSwipeEnd(event) {
+        if (isCancelled(event)) {
+            offset.value = 0;
+
+            return;
+        }
+
         if (offset.value <= -SWIPE_THRESHOLD) {
-            void entries.toggle(props.entry, 'read');
+            void entries.toggleWithUndo(props.entry, 'read');
         } else if (offset.value >= SWIPE_THRESHOLD) {
-            void entries.toggle(props.entry, 'starred');
+            void entries.toggleWithUndo(props.entry, 'starred');
         }
 
         swiped = offset.value !== 0;

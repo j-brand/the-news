@@ -1,11 +1,22 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { toast } from 'vue-sonner';
+import { fetchEntryBatch, fetchSync, sendMutations } from '../api/client';
 import type { Bootstrap } from '../api/types';
 import { db, setMeta } from '../db/schema';
 import type { StoredEntry } from '../db/schema';
 import { completeLocally, useEntriesStore } from './entries';
 import { useNavigationStore } from './navigation';
+import { useSyncStore } from './sync';
 import { useUiStore } from './ui';
+
+vi.mock('vue-sonner', () => ({
+    toast: Object.assign(vi.fn(), {
+        success: vi.fn(),
+        error: vi.fn(),
+        dismiss: vi.fn(),
+    }),
+}));
 
 vi.mock('../api/client', () => ({
     fetchEntries: vi.fn(async () => ({
@@ -212,5 +223,213 @@ describe('verdicts for Claude', () => {
         expect((await db.entries.get(1))?.feedback).toBeNull();
         const queued = (await db.outbox.toArray()).map((item) => item.mutation);
         expect(queued).toMatchObject([{ feedback: 1 }, { feedback: null }]);
+    });
+});
+
+/** Presses "Undo" on the latest message. */
+async function pressUndo(done: () => Promise<boolean>): Promise<void> {
+    const [, options] = vi.mocked(toast).mock.lastCall as unknown as [
+        string,
+        { action: { onClick: () => void } },
+    ];
+    options.action.onClick();
+    await vi.waitFor(async () => expect(await done()).toBe(true));
+}
+
+describe('undoing "mark all as read"', () => {
+    beforeEach(async () => {
+        await setMeta('highWaterMark', 50);
+        await db.entries.bulkPut([
+            stored(1, 11),
+            stored(2, 10, { read_changed_at: '2026-10-28T10:30:00.000Z' }),
+            stored(3, 9, {
+                is_read: true,
+                read_changed_at: '2026-10-28T09:30:00.000Z',
+            }),
+        ]);
+    });
+
+    it('restores the articles, the list and the counters and sends nothing', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        const before = await db.entries.toArray();
+
+        await entries.markAllRead();
+        expect(entries.entries.every((e) => e.is_read)).toBe(true);
+        expect((await db.entries.get(1))?.is_read).toBe(true);
+        await pressUndo(async () => (await db.outbox.count()) === 0);
+        await vi.waitFor(() =>
+            expect(useNavigationStore().unreadForFeed(1)).toBe(2),
+        );
+
+        expect(await db.entries.toArray()).toEqual(before);
+        expect(entries.entries.map((e) => e.is_read)).toEqual([false, false]);
+    });
+
+    it('keeps what the user changed after it', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        await entries.markAllRead();
+        // Their own decision, a moment later: unread and read again.
+        const first = entries.find(1)!;
+        vi.advanceTimersByTime(1000);
+        await entries.setFlag(first, 'read', false);
+        await entries.setFlag(first, 'read', true);
+
+        await pressUndo(async () => !(await db.entries.get(2))?.is_read);
+
+        expect((await db.entries.get(1))?.is_read).toBe(true);
+        expect(await db.outbox.count()).toBe(2);
+        await vi.waitFor(() =>
+            expect(useNavigationStore().unreadForFeed(1)).toBe(1),
+        );
+    });
+
+    it('works after a double tap', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+
+        await Promise.all([entries.markAllRead(), entries.markAllRead()]);
+        await entries.markAllRead();
+        await pressUndo(async () => (await db.outbox.count()) === 0);
+
+        expect((await db.entries.get(1))?.is_read).toBe(false);
+        expect((await db.entries.get(2))?.is_read).toBe(false);
+    });
+
+    it('refills a list opened in the meantime', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await entries.markAllRead();
+        await entries.open({ view: 'unread' });
+        expect(entries.entries).toEqual([]);
+
+        await pressUndo(async () => entries.entries.length === 2);
+    });
+
+    it('leaves the counters right when an older send finishes in between', async () => {
+        let respond = () => {};
+        vi.mocked(sendMutations).mockImplementationOnce(
+            (mutations) =>
+                new Promise((resolve) => {
+                    respond = () =>
+                        resolve({
+                            applied: mutations.map((m) => m.id),
+                            skipped: [],
+                            counts: {
+                                unread: { 1: 2 },
+                                saved_searches: {},
+                                starred: 1,
+                                read_later: 0,
+                            },
+                        });
+                }),
+        );
+        const entries = useEntriesStore();
+        const navigation = useNavigationStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await entries.setFlag(entries.find(1)!, 'starred', true);
+        const flushed = useSyncStore().flushNow();
+        await vi.waitFor(() => expect(sendMutations).toHaveBeenCalled());
+
+        await entries.markAllRead();
+        respond();
+        await flushed;
+        expect(navigation.unreadForFeed(1)).toBe(0);
+
+        await pressUndo(async () => navigation.unreadForFeed(1) === 2);
+    });
+});
+
+describe('articles synced after the list was opened', () => {
+    async function pull(entry: StoredEntry, highWaterMark: number) {
+        vi.mocked(fetchSync).mockResolvedValueOnce({
+            states: [{ ...entry, offline: true }],
+            next_page: null,
+            cursor: '9',
+            high_water_mark: highWaterMark,
+            deleted: [],
+            bootstrap: structuredClone(bootstrap),
+        } as never);
+        vi.mocked(fetchEntryBatch).mockResolvedValueOnce([entry] as never);
+        await setMeta('cursor', '8');
+        await setMeta('lastSyncAt', new Date().toISOString());
+        await useSyncStore().sync();
+        expect(await db.entries.get(entry.id)).toBeDefined();
+    }
+
+    beforeEach(async () => {
+        await setMeta('highWaterMark', 50);
+        await db.entries.put(stored(1, 11));
+    });
+
+    it('stay unread when it is marked as read', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await pull(stored(2, 12), 60);
+
+        await entries.markAllRead();
+
+        expect((await db.entries.get(1))?.is_read).toBe(true);
+        expect((await db.entries.get(2))?.is_read).toBe(false);
+        const queued = (await db.outbox.toArray()).map((i) => i.mutation);
+        expect(queued).toMatchObject([
+            { type: 'entries.mark_read', max_id: 50 },
+        ]);
+    });
+
+    it('are marked one by one when they were paged into the list', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await pull(stored(2, 10), 60);
+        entries.entries.push(stored(2, 10));
+
+        await entries.markAllRead();
+
+        expect((await db.entries.get(2))?.is_read).toBe(true);
+        const queued = (await db.outbox.toArray()).map((i) => i.mutation);
+        expect(queued).toMatchObject([
+            { type: 'entry.set', entry_id: 2, field: 'read', value: true },
+            { type: 'entries.mark_read', max_id: 50 },
+        ]);
+        await pressUndo(async () => (await db.outbox.count()) === 0);
+        expect((await db.entries.get(2))?.is_read).toBe(false);
+    });
+
+    it('count as known when they only came back to the device', async () => {
+        await pull(stored(2, 10), 50);
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+
+        await entries.markAllRead();
+
+        expect((await db.entries.get(2))?.is_read).toBe(true);
+    });
+});
+
+describe('swipes on a row', () => {
+    it('offer to undo the change', async () => {
+        await db.entries.put(stored(1, 11));
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+
+        await entries.toggleWithUndo(entries.find(1)!, 'starred');
+        expect((await db.entries.get(1))?.is_starred).toBe(true);
+        await pressUndo(async () => !(await db.entries.get(1))?.is_starred);
+
+        expect(entries.find(1)?.is_starred).toBe(false);
+    });
+});
+
+describe('saveLink', () => {
+    it('refuses an address the server would reject', async () => {
+        const saved = await useEntriesStore().saveLink(
+            `https://example.org/${'a'.repeat(2000)}`,
+            'Zu lang',
+        );
+
+        expect(saved).toBe(false);
+        expect(await db.outbox.count()).toBe(0);
     });
 });

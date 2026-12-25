@@ -27,3 +27,13 @@ describe('sharedLink', () => {
         expect(sharedLink({ text: 'javascript:alert(1)' })).toBeNull();
     });
 });
+
+describe('shared text as title', () => {
+    it('is cut to what the server stores, without splitting an emoji', () => {
+        const link = sharedLink({
+            text: `${'🗞'.repeat(400)} https://example.org/c`,
+        });
+
+        expect(link?.title).toBe('🗞'.repeat(300));
+    });
+});

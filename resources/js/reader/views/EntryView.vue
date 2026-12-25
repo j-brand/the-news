@@ -31,6 +31,7 @@ import { db } from '../db/schema';
 import { displayHtml, readingMinutes } from '../lib/content';
 import { highlightHtml, queryTerms, SEARCH_TERM_COLOR } from '../lib/highlight';
 import { formatDuration } from '../lib/player';
+import { isCancelled, startsAtScreenEdge } from '../lib/swipe';
 import { formatLong } from '../lib/time';
 import { listRouteName } from '../router';
 import { useEntriesStore } from '../stores/entries';
@@ -293,11 +294,13 @@ let ignoreSwipe = false;
 const { lengthX, lengthY } = useSwipe(scroller, {
     threshold: 30,
     onSwipeStart(event) {
-        ignoreSwipe = startsInScrollableArea(event.target);
+        ignoreSwipe =
+            startsAtScreenEdge(event) || startsInScrollableArea(event.target);
     },
-    onSwipeEnd(_event, direction) {
+    onSwipeEnd(event, direction) {
         const horizontal =
             !ignoreSwipe &&
+            !isCancelled(event) &&
             Math.abs(lengthX.value) > 100 &&
             Math.abs(lengthX.value) > 2 * Math.abs(lengthY.value);
 

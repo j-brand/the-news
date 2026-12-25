@@ -1,6 +1,8 @@
 import { useDocumentVisibility, useIntervalFn, useOnline } from '@vueuse/core';
 import { defineStore } from 'pinia';
+import { trans } from 'laravel-vue-i18n';
 import { ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
 import {
     ApiError,
     fetchEntryBatch,
@@ -18,7 +20,14 @@ import {
 import { db, getMeta, setMeta } from '../db/schema';
 import { imageUrls, prefetchOrder } from '../lib/content';
 import { isServiceWorkerActive, requestBackgroundSync } from '../lib/pwa';
-import { flushOutbox, pendingCount, pendingEntryIds } from '../sync/outbox';
+import {
+    flushOutbox,
+    hasUnsentMarkRead,
+    holdsExpired,
+    pendingCount,
+    pendingEntryIds,
+    releaseHolds,
+} from '../sync/outbox';
 import { useNavigationStore } from './navigation';
 import { useUiStore } from './ui';
 
@@ -55,6 +64,13 @@ export const useSyncStore = defineStore('sync', () => {
     let currentSync: Promise<void> | null = null;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     let prefetching = false;
+    /** Entries pulled in this session => high-water mark before that pull. */
+    const arrivals = new Map<number, number>();
+
+    /** Whether an entry reached the device after the given high-water mark was current. */
+    function arrivedSince(id: number, highWaterMark: number): boolean {
+        return (arrivals.get(id) ?? -1) >= highWaterMark;
+    }
 
     /** Runs jobs one after another, so a flush never overlaps a sync. */
     function exclusive<T>(job: () => Promise<T>): Promise<T> {
@@ -74,7 +90,14 @@ export const useSyncStore = defineStore('sync', () => {
         await refreshStatus();
 
         watch(online, (isOnline) => isOnline && void sync());
-        watch(visibility, (state) => state === 'visible' && void sync());
+        watch(visibility, (state) => {
+            if (state === 'visible') {
+                void sync();
+            } else if (pending.value > 0) {
+                // The app may be closed next, e.g. with a change still held for "Undo".
+                void requestBackgroundSync();
+            }
+        });
         useIntervalFn(() => {
             if (visibility.value === 'visible') {
                 void sync();
@@ -87,6 +110,7 @@ export const useSyncStore = defineStore('sync', () => {
     /** Sends the outbox right away (e.g. before logging out). */
     async function flushNow(): Promise<void> {
         clearTimeout(flushTimer);
+        await releaseHolds();
         await exclusive(flush);
     }
 
@@ -156,9 +180,14 @@ export const useSyncStore = defineStore('sync', () => {
     }
 
     async function sendOutbox(): Promise<void> {
-        const result = await flushOutbox(sendMutations);
+        // Pulling before a held change is sent would bring back the old counters.
+        await holdsExpired();
+        const result = await flushOutbox(sendMutations, () =>
+            toast.error(trans('The server did not accept a change.')),
+        );
 
-        if (result) {
+        // Marked as read while the request was on its way: the local counters know more.
+        if (result && !(await hasUnsentMarkRead())) {
             await navigation.applyCounts(result.counts);
         }
     }
@@ -168,10 +197,19 @@ export const useSyncStore = defineStore('sync', () => {
         let page: string | null = null;
         // A full sync replaces the store: whatever it does not send is gone.
         const seen = new Set<number>();
+        const previousMark = (await getMeta('highWaterMark')) ?? 0;
+        const addedInPull: number[] = [];
 
         for (;;) {
             const response = await fetchSync(cursor, page);
-            await applyStates(response.states);
+            // Marked as read meanwhile: decide between that and the pulled states only
+            // when "Undo" is over, or it would restore an outdated state.
+            await holdsExpired();
+            const added = await applyStates(response.states);
+            added.forEach((id) => {
+                arrivals.set(id, previousMark);
+                addedInPull.push(id);
+            });
             response.states.forEach((state) => seen.add(state.id));
 
             if (response.next_page !== null) {
@@ -213,7 +251,15 @@ export const useSyncStore = defineStore('sync', () => {
             await setMeta('userId', bootstrap.user.id);
             await setMeta('cursor', response.cursor);
             await setMeta('highWaterMark', response.high_water_mark);
-            await navigation.applyBootstrap(bootstrap);
+            // Nothing new was delivered: these are older entries that came back to the device.
+            if (response.high_water_mark <= previousMark) {
+                addedInPull.forEach((id) => arrivals.delete(id));
+            }
+            await navigation.applyBootstrap(
+                (await hasUnsentMarkRead())
+                    ? { ...bootstrap, counts: navigation.counts }
+                    : bootstrap,
+            );
 
             return;
         }
@@ -371,6 +417,7 @@ export const useSyncStore = defineStore('sync', () => {
         storage,
         init,
         sync,
+        arrivedSince,
         flushSoon,
         flushNow,
         onSynced,

@@ -7,7 +7,7 @@ import { CacheFirst } from 'workbox-strategies';
 import { ApiError } from './reader/api/errors';
 import type { Mutation, MutationResult } from './reader/api/types';
 import { getMeta } from './reader/db/schema';
-import { flushOutbox } from './reader/sync/outbox';
+import { flushOutbox, holdsExpired } from './reader/sync/outbox';
 
 /**
  * Service worker of the reader (served as /sw.js, scope /).
@@ -33,6 +33,7 @@ const OUTDATED_STATIC_CACHES = ['static', 'static-v2'];
 /** Every reader route gets the same shell, so one cached copy serves all. */
 const SHELL_URL = '/r/unread';
 const NETWORK_TIMEOUT_MS = 3000;
+const SEND_TIMEOUT_MS = 30_000;
 /** Route helpers (Wayfinder) are DOM-typed and cannot be used in the worker. */
 const MUTATIONS_URL = '/api/v1/mutations';
 
@@ -162,6 +163,9 @@ self.addEventListener('sync', (event: Event) => {
 });
 
 async function flushFromWorker(): Promise<void> {
+    // The app may have been closed while "Undo" was still on offer.
+    await holdsExpired();
+
     const windows = await self.clients.matchAll({ type: 'window' });
     const visible = windows.filter(
         (client) => client.visibilityState === 'visible',
@@ -186,6 +190,7 @@ async function sendFromWorker(
     const response = await fetch(MUTATIONS_URL, {
         method: 'POST',
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',

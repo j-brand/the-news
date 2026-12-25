@@ -33,7 +33,8 @@ class MutationRequest extends FormRequest
             'mutations.*.tag' => ['required_if:mutations.*.type,entry.tag', 'nullable', 'string', 'max:50'],
             'mutations.*.tag_id' => ['nullable', 'integer'],
             'mutations.*.url' => ['required_if:mutations.*.type,link.save', 'nullable', 'string', 'max:2000', 'url:http,https'],
-            'mutations.*.title' => ['nullable', 'string', 'max:300'],
+            // Shortened when applied: a long shared text must not cost the user the link.
+            'mutations.*.title' => ['nullable', 'string', 'max:10000'],
             'mutations.*.field' => ['required_if:mutations.*.type,entry.set', Rule::in(array_keys(MutationApplier::FIELDS))],
             'mutations.*.value' => ['required_if:mutations.*.type,entry.set', 'boolean'],
 

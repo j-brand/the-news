@@ -1,5 +1,4 @@
 import { useEventListener } from '@vueuse/core';
-import { trans } from 'laravel-vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import type { EntryField, EntryView, Feedback } from '../api/types';
 import { listRouteName } from '../router';
@@ -139,12 +138,7 @@ export function useReaderShortcuts(): void {
             }
         },
         A: () => {
-            if (
-                entries.scope !== null &&
-                window.confirm(trans('Mark all articles in this list as read?'))
-            ) {
-                void entries.markAllRead();
-            }
+            void entries.markAllRead();
         },
         r: () => {
             void sync.sync().then(() => {

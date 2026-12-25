@@ -67,3 +67,13 @@ test('the saved links feed is never fetched or exported', function () {
     expect(Feed::query()->due()->where('type', FeedType::Saved)->exists())->toBeFalse()
         ->and(app(ExportOpml::class)->handle($user))->not->toContain('the-news:saved');
 });
+
+test('a long shared text as title is shortened instead of losing the link', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    saveLink($this, 'https://example.org/zitat', str_repeat('ä', 1200))->assertOk();
+
+    $row = UserEntry::query()->where('user_id', $user->id)->with('entry')->sole();
+    expect($row->entry->title)->toBe(str_repeat('ä', 300));
+});

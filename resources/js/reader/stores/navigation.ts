@@ -309,6 +309,42 @@ export const useNavigationStore = defineStore('navigation', () => {
         void persist();
     }
 
+    /** Takes a local counter change back: adds what got lost between two snapshots. */
+    function restoreCounts(
+        before: Bootstrap['counts'],
+        after: Bootstrap['counts'],
+    ): void {
+        const current = bootstrap.value?.counts;
+
+        if (!current) {
+            return;
+        }
+
+        const restore = (
+            into: Record<number, number>,
+            from: Record<number, number>,
+            to: Record<number, number>,
+        ) => {
+            for (const id of Object.keys(from).map(Number)) {
+                into[id] = (into[id] ?? 0) + from[id] - (to[id] ?? 0);
+            }
+        };
+
+        restore(current.unread, before.unread, after.unread);
+        current.saved_searches ??= {};
+        restore(
+            current.saved_searches,
+            before.saved_searches ?? {},
+            after.saved_searches ?? {},
+        );
+        current.my_feed =
+            (current.my_feed ?? 0) +
+            (before.my_feed ?? 0) -
+            (after.my_feed ?? 0);
+
+        void persist();
+    }
+
     /** Feeds a list covers (subscribed ones only). */
     function feedsOfScope(scope: ListScope): number[] {
         if (scope.my_feed) {
@@ -383,6 +419,7 @@ export const useNavigationStore = defineStore('navigation', () => {
         showsDot,
         adjust,
         clearUnread,
+        restoreCounts,
         tagName,
         countForTag,
         ensureTag,

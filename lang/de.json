@@ -311,7 +311,6 @@
     "Manage your passkeys for passwordless sign-in": "Verwalte deine Passkeys für die passwortlose Anmeldung",
     "Manage your profile and account settings": "Verwalte dein Profil und deine Kontoeinstellungen",
     "Manage your two-factor authentication settings": "Verwalte deine Einstellungen zur Zwei-Faktor-Authentifizierung",
-    "Mark all articles in this list as read?": "Alle Artikel dieser Liste als gelesen markieren?",
     "Mark all as read": "Alle als gelesen markieren",
     "Mark as read": "Als gelesen markieren",
     "Mark as read / unread": "Als gelesen / ungelesen markieren",
@@ -807,5 +806,14 @@
     "Claude rates similar new articles lower": "Claude stuft ähnliche neue Artikel niedriger ein",
     "Noted: similar new articles will rank higher.": "Gemerkt: Ähnliche neue Artikel werden höher eingestuft.",
     "Noted: similar new articles will rank lower.": "Gemerkt: Ähnliche neue Artikel werden niedriger eingestuft.",
-    "In the reader, \"More like this\" and \"Less like this\" show Claude by example what you mean. Your latest :limit verdicts go along with every rating. So far: :more more, :less less.": "Im Reader zeigst du Claude mit „Mehr davon“ und „Weniger davon“ an Beispielen, was du meinst. Deine letzten :limit Urteile gehen bei jeder Einordnung mit. Bisher: :more × mehr, :less × weniger."
+    "In the reader, \"More like this\" and \"Less like this\" show Claude by example what you mean. Your latest :limit verdicts go along with every rating. So far: :more more, :less less.": "Im Reader zeigst du Claude mit „Mehr davon“ und „Weniger davon“ an Beispielen, was du meinst. Deine letzten :limit Urteile gehen bei jeder Einordnung mit. Bisher: :more × mehr, :less × weniger.",
+    "All articles in this list": "Alle Artikel dieser Liste",
+    "Undo": "Rückgängig",
+    "Marked as read.": "Als gelesen markiert.",
+    "Marked as unread.": "Als ungelesen markiert.",
+    "Added to starred.": "Zu den Favoriten hinzugefügt.",
+    "Removed from starred.": "Aus den Favoriten entfernt.",
+    "This can no longer be undone.": "Das lässt sich nicht mehr rückgängig machen.",
+    "This link is too long to be saved.": "Dieser Link ist zu lang zum Speichern.",
+    "The server did not accept a change.": "Der Server hat eine Änderung nicht angenommen."
 }

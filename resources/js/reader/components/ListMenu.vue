@@ -125,12 +125,6 @@ async function remove(): Promise<void> {
         }
     }
 }
-
-function markAll(): void {
-    if (window.confirm(trans('Mark all articles in this list as read?'))) {
-        void entries.markAllRead();
-    }
-}
 </script>
 
 <template>
@@ -138,7 +132,7 @@ function markAll(): void {
         variant="ghost"
         size="icon"
         :aria-label="$t('Mark all as read')"
-        @click="markAll"
+        @click="entries.markAllRead()"
     >
         <CheckCheck />
     </Button>
@@ -153,8 +147,11 @@ function markAll(): void {
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-60">
-            <DropdownMenuItem @select="markAll">
-                {{ $t('Mark all as read') }}
+            <DropdownMenuLabel class="text-xs text-muted-foreground">
+                {{ $t('Mark as read') }}
+            </DropdownMenuLabel>
+            <DropdownMenuItem @select="entries.markAllRead()">
+                {{ $t('All articles in this list') }}
             </DropdownMenuItem>
             <DropdownMenuItem @select="entries.markAllRead(1)">
                 {{ $t('Older than one day') }}

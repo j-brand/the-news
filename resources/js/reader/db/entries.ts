@@ -133,8 +133,11 @@ export async function listLocal(
 /**
  * Applies pulled states. Entries the server no longer wants on the device are
  * removed; flags of entries with queued local changes are left alone.
+ * Returns the ids that are new on the device.
  */
-export async function applyStates(states: EntryState[]): Promise<void> {
+export async function applyStates(states: EntryState[]): Promise<number[]> {
+    const added: number[] = [];
+
     // Pending ids are read in the same transaction, so a change queued while
     // the pull was in flight is not overwritten.
     await db.transaction('rw', db.entries, db.outbox, async () => {
@@ -194,6 +197,7 @@ export async function applyStates(states: EntryState[]): Promise<void> {
                 return;
             }
 
+            added.push(state.id);
             puts.push({
                 id: state.id,
                 feed_id: state.feed_id,
@@ -224,6 +228,8 @@ export async function applyStates(states: EntryState[]): Promise<void> {
         await db.entries.bulkPut(puts);
         await db.entries.bulkDelete(deletes);
     });
+
+    return added;
 }
 
 export function ratingOf(entry: EntryRating): Required<EntryRating> {

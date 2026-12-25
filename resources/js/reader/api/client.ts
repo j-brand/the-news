@@ -29,6 +29,15 @@ import { ApiError } from './errors';
 
 export { ApiError };
 
+/**
+ * A connection that died without an error (switching between Wi-Fi and
+ * mobile) would otherwise keep the sync waiting for good, and with it every
+ * later change. Covers the download, too.
+ */
+const TIMEOUT_MS = 30_000;
+/** Large downloads on slow connections, or the server loads pages itself. */
+const LONG_TIMEOUT_MS = 90_000;
+
 let sessionExpiredHandler: () => void = () => {};
 
 /** Called when the session or CSRF token expired (401/419). */
@@ -49,10 +58,18 @@ export function xsrfToken(): string {
  */
 async function request<T>(
     url: string,
-    init: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: string } = {},
+    {
+        timeoutMs = TIMEOUT_MS,
+        ...init
+    }: {
+        method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+        body?: string;
+        timeoutMs?: number;
+    } = {},
 ): Promise<T> {
     const response = await fetch(url, {
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(timeoutMs),
         ...init,
         headers: {
             Accept: 'application/json',
@@ -132,7 +149,11 @@ export async function fetchDuplicates(id: number): Promise<DuplicateLink[]> {
 export async function fetchEntryBatch(ids: number[]): Promise<EntryDetail[]> {
     const response = await request<{ data: EntryDetail[] }>(
         EntryController.batch.url(),
-        { method: 'POST', body: JSON.stringify({ ids }) },
+        {
+            method: 'POST',
+            body: JSON.stringify({ ids }),
+            timeoutMs: LONG_TIMEOUT_MS,
+        },
     );
 
     return response.data;
@@ -142,7 +163,7 @@ export async function fetchEntryBatch(ids: number[]): Promise<EntryDetail[]> {
 export async function fetchFullText(id: number): Promise<EntryDetail> {
     const response = await request<{ data: EntryDetail }>(
         EntryController.fullText.url(id),
-        { method: 'POST' },
+        { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
     );
 
     return response.data;
@@ -179,6 +200,7 @@ export function fetchSync(
         SyncController.url({
             query: { cursor: cursor ?? undefined, page: page ?? undefined },
         }),
+        { timeoutMs: LONG_TIMEOUT_MS },
     );
 }
 
@@ -247,6 +269,7 @@ export async function discoverFeeds(
     }>(SubscriptionController.discover.url(), {
         method: 'POST',
         body: JSON.stringify({ input }),
+        timeoutMs: LONG_TIMEOUT_MS,
     });
 
     return { candidates: response.data, search: response.meta.search };
@@ -260,6 +283,7 @@ export async function subscribe(
         SubscriptionController.store.url(),
         {
             method: 'POST',
+            timeoutMs: LONG_TIMEOUT_MS,
             body: JSON.stringify({
                 candidate: candidate.token,
                 folder_id: options.folderId ?? null,

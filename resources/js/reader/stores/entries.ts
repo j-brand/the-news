@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { ref, toRaw } from 'vue';
 import { fetchEntries, fetchSearch } from '../api/client';
 import type {
+    Bootstrap,
     Entry,
     EntryField,
     Feedback,
@@ -12,9 +13,12 @@ import type {
 } from '../api/types';
 import { inMyFeed, listLocal, matchesScope } from '../db/entries';
 import { db, getMeta } from '../db/schema';
+import type { StoredEntry } from '../db/schema';
 import { toast } from 'vue-sonner';
+import { MAX_LINK_LENGTH } from '../lib/share';
+import { offerUndo } from '../lib/undo';
 import { uuid } from '../lib/uuid';
-import { enqueue } from '../sync/outbox';
+import { enqueue, UNDO_MS, withdraw } from '../sync/outbox';
 import { useNavigationStore } from './navigation';
 import { useSyncStore } from './sync';
 import { IMPORTANT_RELEVANCE, useUiStore } from './ui';
@@ -97,6 +101,9 @@ export const useEntriesStore = defineStore('entries', () => {
     /** The offline store has newer entries than the top of the list. */
     const hasNewer = ref(false);
     let generation = 0;
+    /** The high-water mark the open list was built from (see markAllRead()). */
+    let markWhenOpened: Promise<number | undefined> =
+        Promise.resolve(undefined);
 
     function minRelevance(): number | undefined {
         return ui.importantOnly ? IMPORTANT_RELEVANCE : undefined;
@@ -109,6 +116,7 @@ export const useEntriesStore = defineStore('entries', () => {
 
         reset();
         scope.value = next;
+        markWhenOpened = getMeta('highWaterMark');
 
         // Lists the offline store does not hold completely come from the server while online.
         if (!completeLocally(next) && sync.online) {
@@ -525,6 +533,12 @@ export const useEntriesStore = defineStore('entries', () => {
      * appears with the next sync.
      */
     async function saveLink(url: string, title: string): Promise<boolean> {
+        if (url.length > MAX_LINK_LENGTH) {
+            toast.error(trans('This link is too long to be saved.'));
+
+            return false;
+        }
+
         const stored = await commit(() =>
             enqueue(
                 mutation({ type: 'link.save', url, title: title || undefined }),
@@ -538,11 +552,64 @@ export const useEntriesStore = defineStore('entries', () => {
         return stored;
     }
 
+    let closeSwipeUndo: () => void = () => {};
+
+    /** For swipes on a row, which happen by accident: tells what changed and offers to undo it. */
+    async function toggleWithUndo(
+        entry: Entry,
+        field: 'read' | 'starred',
+    ): Promise<void> {
+        const value = !entry[FLAG[field]];
+        await setFlag(entry, field, value);
+
+        if (entry[FLAG[field]] !== value) {
+            return;
+        }
+
+        const messages = {
+            read: value ? trans('Marked as read.') : trans('Marked as unread.'),
+            starred: value
+                ? trans('Added to starred.')
+                : trans('Removed from starred.'),
+        };
+
+        // Only the latest swipe, or a quick series would pile up messages.
+        closeSwipeUndo();
+        closeSwipeUndo = offerUndo(
+            messages[field],
+            () => void setFlag(find(entry.id) ?? entry, field, !value),
+        );
+    }
+
     function toggle(entry: Entry, field: EntryField): Promise<void> {
         return setFlag(entry, field, !entry[FLAG[field]]);
     }
 
+    let marking = false;
+    let closeMarkUndo: () => void = () => {};
+    /** What was marked last and can still be undone. */
+    let undoable: { key: string; until: number } | null = null;
+
+    /**
+     * Marks the open list as read. Held back for a few seconds, so one tap
+     * needs no confirmation: "Undo" withdraws it before anything is sent.
+     */
     async function markAllRead(olderThanDays?: number): Promise<void> {
+        // A double tap must not queue it twice: undoing one would leave the other.
+        if (marking) {
+            return;
+        }
+
+        marking = true;
+
+        try {
+            await markOpenListRead(olderThanDays);
+        } finally {
+            marking = false;
+        }
+    }
+
+    async function markOpenListRead(olderThanDays?: number): Promise<void> {
         const current = scope.value === null ? null : { ...toRaw(scope.value) };
 
         if (current === null) {
@@ -555,47 +622,95 @@ export const useEntriesStore = defineStore('entries', () => {
                 ? new Date(Date.now() - olderThanDays * 86400_000).toISOString()
                 : null;
         const context = navigation.feedContext;
+        // Synced after the list was opened: the user has not seen them there ("New
+        // articles"). Unknown only when the list was opened before the first sync.
+        const highWaterMark =
+            (await markWhenOpened) ?? (await getMeta('highWaterMark')) ?? 0;
+        const key = JSON.stringify([current, highWaterMark, olderThanDays]);
+
+        if (undoable?.key === key && Date.now() < undoable.until) {
+            return;
+        }
+
+        const shown = new Set(entries.value.map((e) => e.id));
+        const isLate = (e: Entry) => sync.arrivedSince(e.id, highWaterMark);
         const applies = (e: Entry) =>
             !e.is_read &&
             matchesScope(e, current, context) &&
-            (cutoff === null || e.published_at < cutoff);
+            (cutoff === null || e.published_at < cutoff) &&
+            // Older ones among them may have been paged into the list since.
+            (!isLate(e) || shown.has(e.id));
+        /** Changed entries with their previous read_changed_at. */
+        const changed = new Map<number, string | null>();
         const readPerFeed = new Map<number, number>();
+        const late: number[] = [];
         let readInMyFeed = 0;
-        const highWaterMark = (await getMeta('highWaterMark')) ?? 0;
+        const openedAs = generation;
+        const seqs: number[] = [];
+
+        // The visible rows first: writing thousands of entries takes a moment on a phone.
+        const visible = new Map(
+            entries.value
+                .filter(applies)
+                .map((e) => [e.id, e.read_changed_at] as const),
+        );
+        setVisibleRead(visible, now);
 
         const stored = await commit(async () => {
-            await db.entries.toCollection().modify((e) => {
-                if (applies(e)) {
-                    e.is_read = true;
-                    e.read_changed_at = now;
-                    readPerFeed.set(
-                        e.feed_id,
-                        (readPerFeed.get(e.feed_id) ?? 0) + 1,
-                    );
-                    readInMyFeed += inMyFeed(e, context) ? 1 : 0;
+            await db.entries.filter(applies).modify((e) => {
+                changed.set(e.id, e.read_changed_at);
+                readPerFeed.set(
+                    e.feed_id,
+                    (readPerFeed.get(e.feed_id) ?? 0) + 1,
+                );
+                readInMyFeed += inMyFeed(e, context) ? 1 : 0;
+                e.is_read = true;
+                e.read_changed_at = now;
+
+                if (isLate(e)) {
+                    late.push(e.id);
                 }
             });
-            await enqueue(
+
+            // Beyond max_id, so one by one.
+            for (const id of late) {
+                seqs.push(
+                    await enqueue(
+                        mutation({
+                            type: 'entry.set',
+                            entry_id: id,
+                            field: 'read',
+                            value: true,
+                        }),
+                        { undoable: true },
+                    ),
+                );
+            }
+
+            const seq = await enqueue(
                 mutation({
                     type: 'entries.mark_read',
                     scope: current,
-                    // Entries delivered after the last sync are not on the device; leave them unread.
                     max_id: highWaterMark,
                     ...(olderThanDays !== undefined
                         ? { older_than_days: olderThanDays }
                         : {}),
                 }),
+                { undoable: true },
             );
+            seqs.push(seq);
         });
 
         if (!stored) {
+            restoreVisible(visible, now);
+
             return;
         }
 
-        entries.value.filter(applies).forEach((e) => {
-            e.is_read = true;
-            e.read_changed_at = now;
-        });
+        // Again: a sync that finished meanwhile may have put the old flags back.
+        setVisibleRead(visible, now);
+
+        const countsBefore = snapshotCounts();
 
         // Everything unread of these feeds is gone only for the plain unread lists.
         const clearsFeeds =
@@ -622,6 +737,101 @@ export const useEntriesStore = defineStore('entries', () => {
                 -navigation.unreadForSavedSearch(current.saved_search_id),
             );
         }
+
+        const countsAfter = snapshotCounts();
+
+        // Only the latest: undoing an earlier one would not bring back what both cover.
+        closeMarkUndo();
+        closeMarkUndo = offerUndo(trans('Marked as read.'), () => void undo());
+        undoable = { key, until: Date.now() + UNDO_MS };
+
+        async function undo(): Promise<void> {
+            let withdrawn = false;
+            let kept: StoredEntry[] = [];
+            const restored = await commit(async () => {
+                withdrawn = await withdraw(seqs);
+
+                if (withdrawn) {
+                    kept = await db.entries
+                        .where('id')
+                        .anyOf([...changed.keys()])
+                        .filter((e) => e.read_changed_at !== now)
+                        .toArray();
+                    await db.entries
+                        .where('id')
+                        .anyOf([...changed.keys()])
+                        // Changed again in the meantime: that change stays.
+                        .filter((e) => e.read_changed_at === now)
+                        .modify((e) => {
+                            e.is_read = false;
+                            e.read_changed_at = changed.get(e.id) ?? null;
+                        });
+                }
+            });
+
+            if (!restored) {
+                return;
+            }
+
+            if (!withdrawn) {
+                toast.error(trans('This can no longer be undone.'));
+
+                return;
+            }
+
+            undoable = null;
+            restoreVisible(new Map([...changed, ...visible]), now);
+            navigation.restoreCounts(countsBefore, countsAfter);
+
+            // Counted when the user changed them, so not once more.
+            for (const e of kept) {
+                navigation.adjust('unread', -1, e.feed_id);
+                navigation.adjustMyFeed(inMyFeed(e, context) ? -1 : 0);
+
+                if (cutoff === null && current?.saved_search_id !== undefined) {
+                    navigation.adjustSavedSearches(
+                        [current.saved_search_id],
+                        -1,
+                    );
+                }
+            }
+
+            // Another list was opened meanwhile, without the restored articles.
+            if (generation !== openedAs && scope.value !== null) {
+                await open(scope.value, true);
+            }
+        }
+    }
+
+    function snapshotCounts(): Bootstrap['counts'] {
+        return JSON.parse(
+            JSON.stringify(navigation.counts),
+        ) as Bootstrap['counts'];
+    }
+
+    function setVisibleRead(
+        ids: Map<number, string | null>,
+        changedAt: string,
+    ): void {
+        entries.value.forEach((e) => {
+            if (ids.has(e.id)) {
+                e.is_read = true;
+                e.read_changed_at = changedAt;
+            }
+        });
+    }
+
+    /** Back to unread, unless changed again since `changedAt`. */
+    function restoreVisible(
+        previous: Map<number, string | null>,
+        changedAt: string,
+    ): void {
+        entries.value.forEach((e) => {
+            if (previous.has(e.id) && e.read_changed_at === changedAt) {
+                e.is_read = false;
+                e.read_changed_at = previous.get(e.id) ?? null;
+            }
+        });
     }
 
     return {
@@ -639,6 +849,7 @@ export const useEntriesStore = defineStore('entries', () => {
         find,
         setFlag,
         toggle,
+        toggleWithUndo,
         setFeedback,
         toggleFeedback,
         addTag,
