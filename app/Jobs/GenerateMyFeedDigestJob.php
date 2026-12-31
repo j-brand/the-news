@@ -3,13 +3,15 @@
 namespace App\Jobs;
 
 use App\Models\User;
+use App\Notifications\MyFeedDigestReady;
 use App\Services\Ai\DigestGenerator;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Writes one briefing of a user's "my feed" with Claude: one API call at most.
+ * Writes one briefing of a user's "my feed" with Claude (one API call at
+ * most) and announces it on their devices.
  */
 class GenerateMyFeedDigestJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -45,8 +47,15 @@ class GenerateMyFeedDigestJob implements ShouldBeUniqueUntilProcessing, ShouldQu
         }
 
         // Checked again: a run of the scheduler may have queued it twice before.
-        if ($this->now || $generator->isDue(null, $user)) {
-            $generator->generate(null, $user);
+        if (! $this->now && ! $generator->isDue(null, $user)) {
+            return;
+        }
+
+        $digest = $generator->generate(null, $user);
+
+        // Without points there was nothing new, and the reader does not show it.
+        if ($digest !== null && $digest->items !== [] && $user->aiSettings()['my_feed_digest_push'] && $user->canReceive('webpush')) {
+            $user->notify(new MyFeedDigestReady($digest));
         }
     }
 }

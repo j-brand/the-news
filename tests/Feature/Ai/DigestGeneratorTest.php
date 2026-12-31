@@ -10,6 +10,7 @@ use App\Models\Folder;
 use App\Models\Story;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Notifications\MyFeedDigestReady;
 use App\Services\Ai\AiException;
 use App\Services\Ai\AiResult;
 use App\Services\Ai\DigestGenerator;
@@ -17,6 +18,7 @@ use App\Services\Ai\LanguageModel;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\Support\FakeLanguageModel;
@@ -329,3 +331,54 @@ test('no briefing is queued by hand once the budget is used up', function () {
 
     Queue::assertNotPushed(GenerateDigestJob::class);
 });
+
+function myFeedDigestSettings(User $user, array $settings = []): void
+{
+    $user->forceFill(['settings' => ['ai' => [...$user->settings['ai'], 'my_feed_digest' => true, ...$settings]]])->save();
+}
+
+test('a new briefing of my feed is announced on the devices', function () {
+    Notification::fake();
+    myFeedDigestSettings($this->user);
+    $this->user->updatePushSubscription('https://fcm.googleapis.com/fcm/send/abc', 'key', 'token');
+    $this->folder->update(['ai_enabled' => true]);
+    deliver($this->user, $this->feed, ['title' => 'Stadtrat beschließt'], ['relevance' => 3]);
+    $this->model->answer(['items' => array_map(
+        fn (int $i): array => ['headline' => "Punkt {$i}", 'text' => 'Text.', 'entry_ids' => []],
+        range(1, 5),
+    )]);
+
+    (new GenerateMyFeedDigestJob($this->user->id, now: true))->handle(app(DigestGenerator::class));
+
+    $digest = Digest::query()->sole();
+    Notification::assertSentToTimes($this->user, MyFeedDigestReady::class, 1);
+    Notification::assertSentTo($this->user, MyFeedDigestReady::class, function (MyFeedDigestReady $notification) use ($digest) {
+        $message = $notification->toWebPush($this->user, $notification)->toArray();
+
+        return $notification->queue === 'notifications'
+            && $message['body'] === "Punkt 1\nPunkt 2\nPunkt 3\n".__('… and :count more', ['count' => 2])
+            && $message['data'] === ['url' => "/r/mine/digest/{$digest->id}"];
+    });
+});
+
+test('a briefing of my feed is not announced', function (array $settings, bool $hasDevice, bool $hasNews) {
+    Notification::fake();
+    myFeedDigestSettings($this->user, $settings);
+    $this->folder->update(['ai_enabled' => true]);
+    if ($hasDevice) {
+        $this->user->updatePushSubscription('https://fcm.googleapis.com/fcm/send/abc', 'key', 'token');
+    }
+    if ($hasNews) {
+        deliver($this->user, $this->feed, state: ['relevance' => 3]);
+        $this->model->answer(['items' => [['headline' => 'Lage', 'text' => 'Text.', 'entry_ids' => []]]]);
+    }
+
+    (new GenerateMyFeedDigestJob($this->user->id, now: true))->handle(app(DigestGenerator::class));
+
+    expect(Digest::query()->count())->toBe(1);
+    Notification::assertNothingSent();
+})->with([
+    'when it is turned off' => [['my_feed_digest_push' => false], true, true],
+    'without a device' => [[], false, true],
+    'when nothing new arrived' => [[], true, false],
+]);

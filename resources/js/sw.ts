@@ -17,8 +17,9 @@ import { flushOutbox, holdsExpired } from './reader/sync/outbox';
  * - Proxied images are cache-first (filled by the offline prefetch).
  * - /api, /admin, login and settings are never cached (no route here).
  * - Background sync flushes the outbox when the app is closed.
- * - Push messages (rules with a notification action) are shown; a click
- *   opens the article in an existing window or a new one.
+ * - Push messages (rules with a notification action, a new briefing) are
+ *   shown; a click opens the article or briefing in an existing window or a
+ *   new one.
  */
 declare const self: ServiceWorkerGlobalScope;
 
@@ -217,6 +218,8 @@ type PushPayload = {
     icon?: string;
     badge?: string;
     tag?: string;
+    /** Alert again although a notification with the same tag is still shown. */
+    renotify?: boolean;
     data?: { url?: string };
 };
 
@@ -229,8 +232,10 @@ self.addEventListener('push', (event: PushEvent) => {
             icon: payload.icon,
             badge: payload.badge,
             tag: payload.tag,
+            renotify: payload.renotify ?? false,
             data: payload.data,
-        }),
+            // renotify is missing in TypeScript's DOM types.
+        } as NotificationOptions),
     );
 });
 

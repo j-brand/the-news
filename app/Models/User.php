@@ -140,9 +140,10 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
      *
      * merge_stories: further articles reporting the same news are treated as duplicates;
      * preferred_feeds: feed ids, most preferred first, for which article stays;
-     * my_feed_digest: a briefing of "my feed" at the digest times.
+     * my_feed_digest: a briefing of "my feed" at the digest times;
+     * my_feed_digest_push: announced by push on the user's devices.
      *
-     * @return array{interests: string, enrich_model: string, digest_model: string, budget_usd: float, digest_times: list<string>, merge_stories: bool, preferred_feeds: list<int>, my_feed_digest: bool}
+     * @return array{interests: string, enrich_model: string, digest_model: string, budget_usd: float, digest_times: list<string>, merge_stories: bool, preferred_feeds: list<int>, my_feed_digest: bool, my_feed_digest_push: bool}
      */
     public function aiSettings(): array
     {
@@ -168,6 +169,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
                 array_filter(is_array($own['preferred_feeds'] ?? null) ? $own['preferred_feeds'] : [], is_numeric(...)),
             ))),
             'my_feed_digest' => (bool) ($own['my_feed_digest'] ?? false),
+            'my_feed_digest_push' => (bool) ($own['my_feed_digest_push'] ?? true),
         ];
     }
 

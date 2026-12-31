@@ -259,6 +259,10 @@ class Settings extends Page implements HasTable
                     ->label(__('Digest for My feed'))
                     ->helperText(__('At the digest times, a summary of the most relevant articles of all folders in My feed, also those without their own digest. The first one comes within a quarter of an hour.'))
                     ->columnSpanFull(),
+                Toggle::make('ai.my_feed_digest_push')
+                    ->label(__('Push notification when the My feed digest is ready'))
+                    ->helperText(__('Goes to the devices listed below under push notifications.'))
+                    ->columnSpanFull(),
                 Toggle::make('ai.merge_stories')
                     ->label(__('Show the same news only once'))
                     ->helperText(__('Further articles reporting the same news are treated like duplicates (see above).'))
@@ -330,6 +334,7 @@ class Settings extends Page implements HasTable
                 'merge_stories' => (bool) ($data['ai']['merge_stories'] ?? true),
                 'preferred_feeds' => array_values(array_unique(array_map(intval(...), (array) ($data['ai']['preferred_feeds'] ?? [])))),
                 'my_feed_digest' => (bool) ($data['ai']['my_feed_digest'] ?? false),
+                'my_feed_digest_push' => (bool) ($data['ai']['my_feed_digest_push'] ?? true),
             ] : ($user->settings['ai'] ?? null),
         ];
         $user->telegram_chat_id = filled($data['telegram_chat_id']) ? (string) $data['telegram_chat_id'] : null;
