@@ -1,6 +1,10 @@
 <?php
 
-use App\Filament\Pages\Settings;
+use App\Filament\Pages\DevicesAndTelegram;
+use App\Filament\Pages\Digests;
+use App\Filament\Pages\Duplicates;
+use App\Filament\Pages\Interests;
+use App\Filament\Pages\ModelsAndBudget;
 use App\Jobs\EnrichEntriesJob;
 use App\Jobs\SendEntryNotifications;
 use App\Models\AiUsage;
@@ -306,21 +310,18 @@ test('the AI settings are stored', function () {
     $this->actingAs($this->user);
     $undoRepeaterFake = Repeater::fake();
 
-    Livewire::test(Settings::class)
-        ->fillForm(['ai' => [
-            'interests' => 'Linux',
-            'enrich_model' => 'claude-haiku-5-5',
-            'digest_model' => 'claude-sonnet-5-5',
-            'budget_usd' => 5,
-            'digest_times' => '18:00, 07:30',
-            'merge_stories' => false,
-            // A simple repeater keeps its items as ['field' => value] in the form state.
-            'preferred_feeds' => [['feed_id' => $this->feed->id]],
-            'my_feed_digest' => true,
-            'my_feed_digest_push' => false,
-        ]])
-        ->call('save')
-        ->assertHasNoFormErrors();
+    $forms = [
+        Interests::class => ['interests' => 'Linux'],
+        ModelsAndBudget::class => ['enrich_model' => 'claude-haiku-5-5', 'digest_model' => 'claude-sonnet-5-5', 'budget_usd' => 5],
+        Digests::class => ['digest_times' => '18:00, 07:30', 'my_feed_digest' => true],
+        // A simple repeater keeps its items as ['field' => value] in the form state.
+        Duplicates::class => ['merge_stories' => false, 'preferred_feeds' => [['feed_id' => $this->feed->id]]],
+        DevicesAndTelegram::class => ['my_feed_digest_push' => false],
+    ];
+
+    foreach ($forms as $page => $data) {
+        Livewire::test($page)->fillForm($data)->call('save')->assertHasNoFormErrors();
+    }
 
     expect($this->user->fresh()->aiSettings())->toBe([
         'interests' => 'Linux',

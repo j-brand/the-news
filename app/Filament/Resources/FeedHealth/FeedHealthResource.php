@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FeedHealth;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Concerns\AdminOnly;
 use App\Filament\Resources\FeedHealth\Pages\ListFeedHealth;
 use App\Filament\Resources\FeedHealth\Tables\FeedHealthTable;
@@ -10,6 +11,7 @@ use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 /**
  * Health of all feeds (global, so admins only): errors, intervals, activity.
@@ -24,7 +26,9 @@ class FeedHealthResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHeart;
 
-    protected static ?int $navigationSort = 80;
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Sources;
+
+    protected static ?int $navigationSort = 30;
 
     public static function getModelLabel(): string
     {

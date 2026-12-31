@@ -34,7 +34,7 @@ class FolderForm
                     ->helperText(__('Folders with a dot do not count towards the total of unread articles.')),
                 Toggle::make('ai_enabled')
                     ->label(__('Rate and group with Claude'))
-                    ->helperText(__('Titles and teasers of new articles in this folder are sent to Anthropic. See the settings for interests, model and budget. Works without a digest of the folder.'))
+                    ->helperText(__('Titles and teasers of new articles in this folder are sent to Anthropic. Interests, model and budget are under Claude in the menu. Works without a digest of the folder.'))
                     ->live(),
                 Toggle::make('in_my_feed')
                     ->label(__('Show in My feed'))
@@ -43,7 +43,7 @@ class FolderForm
                     ->visible(fn (Get $get): bool => (bool) $get('ai_enabled')),
                 Toggle::make('digest_enabled')
                     ->label(__('Write digests'))
-                    ->helperText(__('A summary of the most important events at the times set in the settings. Titles, teasers, feed and folder names of this folder are sent to Anthropic.')),
+                    ->helperText(__('A summary of the most important events at the digest times (Claude → Digest). Titles, teasers, feed and folder names of this folder are sent to Anthropic.')),
                 SubscriptionForm::expirySelect(__('Empty uses your default. Feeds can override it.')),
             ]);
     }

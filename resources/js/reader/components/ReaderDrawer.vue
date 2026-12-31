@@ -12,7 +12,7 @@ import {
     Newspaper,
     Rss,
     Search,
-    Settings2,
+    Settings,
     Sparkles,
     Tag as TagIcon,
     Star,
@@ -118,6 +118,15 @@ async function logOut(): Promise<void> {
             <span class="text-[15px] font-semibold tracking-tight">
                 The News
             </span>
+            <!-- On phones it leaves room for the close button of the drawer. -->
+            <a
+                href="/admin"
+                class="-mr-3 ml-auto flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground max-lg:mr-6"
+                :aria-label="$t('Administration')"
+                :title="$t('Administration')"
+            >
+                <Settings class="size-5" />
+            </a>
         </div>
         <!--
             On phones the footer scrolls with the list instead of taking up
@@ -389,18 +398,11 @@ async function logOut(): Promise<void> {
                     {{ nextAppearance[appearance].label }}
                 </button>
                 <a
-                    href="/admin"
-                    class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent max-lg:min-h-12"
-                >
-                    <Settings2 class="size-4 max-lg:size-5" />
-                    {{ $t('Administration') }}
-                </a>
-                <a
                     :href="profileEdit.url()"
                     class="flex min-h-10 items-center gap-3 rounded-md px-3 hover:bg-sidebar-accent max-lg:min-h-12"
                 >
                     <UserCog class="size-4 max-lg:size-5" />
-                    {{ $t('Settings') }}
+                    {{ $t('Account') }}
                 </a>
                 <button
                     type="button"

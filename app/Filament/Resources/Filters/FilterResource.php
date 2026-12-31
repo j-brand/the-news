@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Filters;
 
+use App\Enums\NavigationGroup;
 use App\Enums\RuleKind;
 use App\Filament\Concerns\ScopesToUser;
 use App\Filament\Resources\Filters\Pages\ListFilters;
@@ -14,6 +15,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class FilterResource extends Resource
 {
@@ -29,7 +31,9 @@ class FilterResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFunnel;
 
-    protected static ?int $navigationSort = 35;
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Organization;
+
+    protected static ?int $navigationSort = 10;
 
     public static function getModelLabel(): string
     {

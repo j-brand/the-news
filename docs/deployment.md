@@ -196,7 +196,7 @@ TELEGRAM_BOT_TOKEN=…
 YOUTUBE_API_KEY=
 
 # Optional: Claude-API-Key (console.anthropic.com) für Bündeln, Relevanz und Lagebild.
-# Ohne Key bleiben die KI-Schalter wirkungslos; Modelle und Monatsbudget stehen in den Einstellungen.
+# Ohne Key bleiben die KI-Schalter wirkungslos; Modelle und Monatsbudget stehen in der Verwaltung unter „Claude“.
 ANTHROPIC_API_KEY=
 ```
 
@@ -216,7 +216,7 @@ php artisan app:create-user --admin   # fragt Name, E-Mail und Passwort; die Adr
 ```
 
 Es gibt keine öffentliche Registrierung; weitere Benutzer legt ebenfalls `app:create-user` an (ohne
-`--admin` sehen sie die globalen Admin-Bereiche nicht). Danach in den Einstellungen 2FA oder einen
+`--admin` sehen sie die globalen Admin-Bereiche nicht). Danach im Reader-Menü unter „Konto“ 2FA oder einen
 Passkey einrichten. **Kein `db:seed`:** Der DemoSeeder legt in Produktion nichts an, er ist nur für
 die Entwicklung.
 

@@ -1,6 +1,6 @@
 <?php
 
-use App\Filament\Pages\Settings;
+use App\Filament\Pages\Digests;
 use App\Filament\Resources\Folders\Pages\ListFolders;
 use App\Jobs\GenerateDigestJob;
 use App\Jobs\GenerateMyFeedDigestJob;
@@ -312,11 +312,10 @@ test('the administration queues a briefing of a folder or of my feed by hand', f
 
     Queue::assertPushed(GenerateDigestJob::class, fn (GenerateDigestJob $job) => $job->folderId === $this->folder->id && $job->now);
 
-    $myFeedAction = TestAction::make('writeDigestNow')->schemaComponent('ai', 'form');
-    Livewire::test(Settings::class)->assertActionDoesNotExist($myFeedAction);
+    Livewire::test(Digests::class)->assertActionHidden('writeDigestNow');
 
     $this->user->forceFill(['settings' => ['ai' => [...$this->user->settings['ai'], 'my_feed_digest' => true]]])->save();
-    Livewire::test(Settings::class)->callAction($myFeedAction)->assertNotified(__('The digest is being written.'));
+    Livewire::test(Digests::class)->callAction('writeDigestNow')->assertNotified(__('The digest is being written.'));
 
     Queue::assertPushed(GenerateMyFeedDigestJob::class, fn (GenerateMyFeedDigestJob $job) => $job->userId === $this->user->id && $job->now);
 });

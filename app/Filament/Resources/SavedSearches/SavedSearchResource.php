@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SavedSearches;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Concerns\ScopesToUser;
 use App\Filament\Resources\SavedSearches\Pages\ListSavedSearches;
 use App\Filament\Resources\SavedSearches\Schemas\SavedSearchForm;
@@ -12,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class SavedSearchResource extends Resource
 {
@@ -21,7 +23,9 @@ class SavedSearchResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMagnifyingGlass;
 
-    protected static ?int $navigationSort = 30;
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Organization;
+
+    protected static ?int $navigationSort = 40;
 
     public static function getModelLabel(): string
     {

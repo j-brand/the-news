@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Subscriptions;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Concerns\ScopesToUser;
 use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
 use App\Filament\Resources\Subscriptions\Schemas\SubscriptionForm;
@@ -12,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class SubscriptionResource extends Resource
 {
@@ -20,6 +22,8 @@ class SubscriptionResource extends Resource
     protected static ?string $model = Subscription::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRss;
+
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Sources;
 
     protected static ?int $navigationSort = 10;
 

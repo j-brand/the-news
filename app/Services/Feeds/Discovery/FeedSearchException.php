@@ -29,7 +29,7 @@ final class FeedSearchException extends RuntimeException
     public function userMessage(): string
     {
         return $this->disabled
-            ? __('Feed search is turned off in the settings. Enter a website or feed address.')
+            ? __('Feed search is turned off (administration → General). Enter a website or feed address.')
             : __('The feed search is not available right now. Try again later or enter an address.');
     }
 }

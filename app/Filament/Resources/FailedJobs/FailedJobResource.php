@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FailedJobs;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Concerns\AdminOnly;
 use App\Filament\Resources\FailedJobs\Pages\ListFailedJobs;
 use App\Models\FailedJob;
@@ -16,6 +17,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Artisan;
+use UnitEnum;
 
 /**
  * Failed queue jobs (admins): see why, retry or forget them.
@@ -30,7 +32,9 @@ class FailedJobResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedExclamationTriangle;
 
-    protected static ?int $navigationSort = 81;
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::System;
+
+    protected static ?int $navigationSort = 30;
 
     public static function getModelLabel(): string
     {

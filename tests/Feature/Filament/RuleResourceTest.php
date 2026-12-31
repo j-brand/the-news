@@ -1,7 +1,10 @@
 <?php
 
 use App\Enums\RuleKind;
-use App\Filament\Pages\Settings;
+use App\Filament\Pages\DevicesAndTelegram;
+use App\Filament\Pages\Duplicates;
+use App\Filament\Pages\General;
+use App\Filament\Pages\Highlights;
 use App\Filament\Resources\Filters\Pages\ListFilters;
 use App\Filament\Resources\Rules\Pages\ListRules;
 use App\Models\Rule;
@@ -96,11 +99,13 @@ test('testing a rule lists the matching recent articles', function () {
 });
 
 test('settings store duplicate detection and the telegram chat id', function () {
-    Livewire::test(Settings::class)
-        ->fillForm([
-            'duplicates' => ['enabled' => true, 'by_title' => true, 'window_hours' => 24, 'action' => 'mark_read'],
-            'telegram_chat_id' => '123456789',
-        ])
+    Livewire::test(Duplicates::class)
+        ->fillForm(['enabled' => true, 'by_title' => true, 'window_hours' => 24, 'action' => 'mark_read'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    Livewire::test(DevicesAndTelegram::class)
+        ->fillForm(['telegram_chat_id' => '123456789'])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -112,7 +117,7 @@ test('settings store duplicate detection and the telegram chat id', function () 
 test('the feed search can be turned off in the settings', function () {
     expect($this->user->feedSearchEnabled())->toBeTrue();
 
-    Livewire::test(Settings::class)
+    Livewire::test(General::class)
         ->assertSchemaStateSet(['feed_search' => true])
         ->fillForm(['feed_search' => false])
         ->call('save')
@@ -122,11 +127,8 @@ test('the feed search can be turned off in the settings', function () {
 });
 
 test('highlight words are stored with the settings and reach the reader', function () {
-    Livewire::test(Settings::class)
-        ->fillForm([
-            'highlights' => [['term' => 'Datenschutz', 'color' => '#fbcfe8']],
-            'duplicates' => ['enabled' => true, 'by_title' => false, 'window_hours' => 48, 'action' => 'hide'],
-        ])
+    Livewire::test(Highlights::class)
+        ->fillForm(['highlights' => [['term' => 'Datenschutz', 'color' => '#fbcfe8']]])
         ->call('save')
         ->assertHasNoFormErrors();
 

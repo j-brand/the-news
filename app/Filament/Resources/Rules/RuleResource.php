@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Rules;
 
+use App\Enums\NavigationGroup;
 use App\Enums\RuleKind;
 use App\Filament\Concerns\ScopesToUser;
 use App\Filament\Resources\Rules\Pages\ListRules;
@@ -14,6 +15,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class RuleResource extends Resource
 {
@@ -29,7 +31,9 @@ class RuleResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBolt;
 
-    protected static ?int $navigationSort = 40;
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Organization;
+
+    protected static ?int $navigationSort = 20;
 
     public static function getModelLabel(): string
     {

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Folders;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Concerns\ScopesToUser;
 use App\Filament\Resources\Folders\Pages\ListFolders;
 use App\Filament\Resources\Folders\Schemas\FolderForm;
@@ -12,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class FolderResource extends Resource
 {
@@ -20,6 +22,8 @@ class FolderResource extends Resource
     protected static ?string $model = Folder::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolder;
+
+    protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Sources;
 
     protected static ?int $navigationSort = 20;
 

@@ -4,6 +4,7 @@ namespace App\Services\Ai;
 
 use App\Models\AiUsage;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Records what Claude calls cost and stops further calls once the user's
@@ -13,10 +14,18 @@ class AiBudget
 {
     public function spentThisMonth(User $user): float
     {
-        return (float) AiUsage::query()
-            ->where('user_id', $user->id)
-            ->where('created_at', '>=', now($user->timezone)->startOfMonth())
-            ->sum('cost_usd');
+        return (float) $this->thisMonth($user)->sum('cost_usd');
+    }
+
+    /**
+     * @param  string  $kind  enrich|digest
+     * @return array{requests: int, cost: float}
+     */
+    public function usageThisMonth(User $user, string $kind): array
+    {
+        $usages = $this->thisMonth($user)->where('kind', $kind);
+
+        return ['requests' => (clone $usages)->count(), 'cost' => (float) $usages->sum('cost_usd')];
     }
 
     public function allows(User $user): bool
@@ -36,6 +45,16 @@ class AiBudget
             'cache_write_tokens' => $result->cacheWriteTokens,
             'cost_usd' => number_format(self::cost($result), 6, '.', ''),
         ]);
+    }
+
+    /**
+     * @return Builder<AiUsage>
+     */
+    private function thisMonth(User $user): Builder
+    {
+        return AiUsage::query()
+            ->where('user_id', $user->id)
+            ->where('created_at', '>=', now($user->timezone)->startOfMonth());
     }
 
     /**

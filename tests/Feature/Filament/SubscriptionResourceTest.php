@@ -124,7 +124,7 @@ test('the wizard explains that the feed search is turned off', function () {
         ->mountAction('addFeed')
         ->fillForm(['input' => 'heise'])
         ->goToNextWizardStep()
-        ->assertNotified(__('Feed search is turned off in the settings. Enter a website or feed address.'));
+        ->assertNotified(__('Feed search is turned off (administration → General). Enter a website or feed address.'));
 
     Http::assertNothingSent();
 });

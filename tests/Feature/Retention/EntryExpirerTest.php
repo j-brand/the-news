@@ -1,6 +1,6 @@
 <?php
 
-use App\Filament\Pages\Settings;
+use App\Filament\Pages\General;
 use App\Filament\Resources\Folders\Pages\ListFolders;
 use App\Filament\Resources\Subscriptions\Pages\ListSubscriptions;
 use App\Models\Feed;
@@ -126,7 +126,7 @@ test('the expiry can be set for the user, a folder and a feed', function () {
     $folder = Folder::factory()->for($user)->create();
     $subscription = Subscription::factory()->for($user)->create();
 
-    Livewire::test(Settings::class)
+    Livewire::test(General::class)
         ->fillForm(['expire_hours' => 24])
         ->call('save')
         ->assertHasNoFormErrors();

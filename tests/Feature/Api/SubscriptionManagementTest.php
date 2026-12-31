@@ -83,7 +83,7 @@ test('a turned off feed search sends nothing and says so', function () {
 
     $this->postJson(route('api.v1.discover'), ['input' => 'heise'])
         ->assertUnprocessable()
-        ->assertJsonPath('message', __('Feed search is turned off in the settings. Enter a website or feed address.'));
+        ->assertJsonPath('message', __('Feed search is turned off (administration → General). Enter a website or feed address.'));
     Http::assertNothingSent();
 });
 
