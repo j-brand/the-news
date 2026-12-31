@@ -113,11 +113,11 @@ test('the menu is grouped, entries about the installation are for admins', funct
         '' => ['Zum Reader', 'Übersicht'],
         'Quellen' => $sources,
         'Claude' => ['Interessen', 'Lagebild', 'Modelle und Budget'],
-        'Ordnung' => ['Filter', 'Regeln', 'Duplikate', 'Gespeicherte Suchen', 'Tags', 'Hervorhebungen'],
+        'Ordnung' => ['Filter und Regeln', 'Duplikate', 'Gespeicherte Suchen', 'Tags', 'Hervorhebungen'],
         'Benachrichtigungen' => ['Geräte und Telegram'],
         'System' => $system,
     ]);
 })->with([
-    'admin' => [true, ['Feeds', 'Ordner', 'Feed-Gesundheit'], ['Allgemein', 'Import und Export', 'Fehlgeschlagene Jobs']],
+    'admin' => [true, ['Feeds', 'Ordner'], ['Allgemein', 'Import und Export', 'Fehlgeschlagene Jobs']],
     'regular user' => [false, ['Feeds', 'Ordner'], ['Allgemein', 'Import und Export']],
 ]);

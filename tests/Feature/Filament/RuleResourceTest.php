@@ -5,7 +5,6 @@ use App\Filament\Pages\DevicesAndTelegram;
 use App\Filament\Pages\Duplicates;
 use App\Filament\Pages\General;
 use App\Filament\Pages\Highlights;
-use App\Filament\Resources\Filters\Pages\ListFilters;
 use App\Filament\Resources\Rules\Pages\ListRules;
 use App\Models\Rule;
 use App\Models\Subscription;
@@ -39,10 +38,10 @@ test('rules and filters only show the users own records of their kind', function
     $filter = Rule::factory()->for($this->user)->filter()->create();
     $foreign = Rule::factory()->create();
 
-    Livewire::test(ListRules::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'rule'])
         ->assertCanSeeTableRecords([$rule])
         ->assertCanNotSeeTableRecords([$filter, $foreign]);
-    Livewire::test(ListFilters::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'filter'])
         ->assertCanSeeTableRecords([$filter])
         ->assertCanNotSeeTableRecords([$rule, $foreign]);
 });
@@ -50,7 +49,7 @@ test('rules and filters only show the users own records of their kind', function
 test('a new rule is stored as condition tree for the current user', function () {
     $undo = Repeater::fake();
 
-    Livewire::test(ListRules::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'rule'])
         ->callAction('create', data: ruleFormData())
         ->assertHasNoFormErrors();
 
@@ -68,7 +67,7 @@ test('a new rule is stored as condition tree for the current user', function () 
 test('an invalid regular expression is rejected', function () {
     $undo = Repeater::fake();
 
-    Livewire::test(ListRules::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'rule'])
         ->callAction('create', data: ruleFormData('regex', '(unclosed'))
         ->assertHasFormErrors(['conditions.groups.0.conditions.0.value']);
 
@@ -79,11 +78,31 @@ test('an invalid regular expression is rejected', function () {
 test('filters offer only actions that remove articles from view', function () {
     $undo = Repeater::fake();
 
-    Livewire::test(ListFilters::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'filter'])
         ->callAction('create', data: ruleFormData(action: 'star'))
         ->assertHasFormErrors(['actions.0.type']);
 
     $undo();
+});
+
+test('a filter is stored as such and keeps its own actions when edited', function () {
+    $undo = Repeater::fake();
+    $page = Livewire::test(ListRules::class)->assertSet('activeTab', 'filter');
+
+    $page->callAction('create', data: ruleFormData(action: 'hide'))->assertHasNoFormErrors();
+    $filter = Rule::query()->sole();
+    expect($filter->kind)->toBe(RuleKind::Filter);
+
+    $page->callAction(TestAction::make('edit')->table($filter), data: ruleFormData(action: 'star'))
+        ->assertHasFormErrors(['actions.0.type']);
+
+    // A made-up tab lists both kinds; what a filter may do still depends on the filter.
+    Livewire::test(ListRules::class, ['activeTab' => 'made-up'])
+        ->callAction(TestAction::make('edit')->table($filter), data: ruleFormData(action: 'star'))
+        ->assertHasFormErrors(['actions.0.type']);
+
+    $undo();
+    expect($filter->fresh()->actions)->toBe([['type' => 'hide']]);
 });
 
 test('testing a rule lists the matching recent articles', function () {
@@ -92,7 +111,7 @@ test('testing a rule lists the matching recent articles', function () {
     deliver($this->user, $feed, ['title' => 'Wetter heute']);
     $rule = Rule::factory()->for($this->user)->matching('title', 'contains', 'KI')->create();
 
-    Livewire::test(ListRules::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'rule'])
         ->mountAction(TestAction::make('test')->table($rule))
         ->assertMountedActionModalSee('KI im Alltag')
         ->assertMountedActionModalDontSee('Wetter heute');
@@ -139,7 +158,7 @@ test('highlight words are stored with the settings and reach the reader', functi
 test('rules can use Claude\'s relevance and topic', function () {
     $undo = Repeater::fake();
 
-    Livewire::test(ListRules::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'rule'])
         ->callAction('create', data: [
             ...ruleFormData(),
             'conditions' => ['match' => 'all', 'groups' => [
@@ -161,7 +180,7 @@ test('rules can use Claude\'s relevance and topic', function () {
 test('a relevance outside 0 to 3 is rejected', function () {
     $undo = Repeater::fake();
 
-    Livewire::test(ListRules::class)
+    Livewire::test(ListRules::class, ['activeTab' => 'rule'])
         ->callAction('create', data: [...ruleFormData(), 'conditions' => ['match' => 'all', 'groups' => [
             ['match' => 'all', 'conditions' => [['field' => 'relevance', 'operator' => 'gte', 'value' => '5']]],
         ]]])

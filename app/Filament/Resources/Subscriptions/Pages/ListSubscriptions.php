@@ -27,11 +27,14 @@ use Filament\Forms\Components\ViewField;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard\Step;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Number;
 use InvalidArgumentException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -39,7 +42,41 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ListSubscriptions extends ListRecords
 {
+    public const string PROBLEMS_TAB = 'problems';
+
     protected static string $resource = SubscriptionResource::class;
+
+    /**
+     * @return array<string, Tab>
+     */
+    public function getTabs(): array
+    {
+        /** @var User $user */
+        $user = auth()->user();
+        $problems = $user->feedsWithProblems()->modelKeys();
+        // The collection of saved links has no folder by nature.
+        $unfiled = fn (Builder $query): Builder => $query
+            ->whereNull('folder_id')
+            ->whereRelation('feed', 'type', '!=', FeedType::Saved);
+
+        return [
+            'all' => Tab::make(__('All')),
+            self::PROBLEMS_TAB => Tab::make(__('Problems'))
+                ->badge(count($problems) ?: null)
+                ->badgeColor('warning')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('feed_id', $problems)),
+            'unfiled' => Tab::make(__('Without folder'))
+                ->badge($unfiled($user->subscriptions()->getQuery())->count() ?: null)
+                ->badgeColor('gray')
+                ->modifyQueryUsing($unfiled),
+        ];
+    }
+
+    #[Unexposed]
+    public function showsProblems(): bool
+    {
+        return $this->activeTab === self::PROBLEMS_TAB;
+    }
 
     protected function getHeaderActions(): array
     {

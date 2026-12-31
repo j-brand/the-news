@@ -2,19 +2,24 @@
 
 namespace App\Filament\Widgets;
 
-use App\Enums\FeedHealth;
-use App\Models\Feed;
 use App\Models\User;
 use App\Models\UserEntry;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
 /**
- * Dashboard numbers of the signed-in user: unread, new today, feeds with problems.
+ * Dashboard numbers of the signed-in user: unread and new today.
  */
 class ReaderOverview extends StatsOverviewWidget
 {
-    protected static ?int $sort = 0;
+    protected static ?int $sort = 1;
+
+    /**
+     * Side by side on phones as well.
+     *
+     * @var int|array<string, int>|null
+     */
+    protected int|array|null $columns = ['default' => 2, 'lg' => 2];
 
     /**
      * @return list<Stat>
@@ -23,9 +28,6 @@ class ReaderOverview extends StatsOverviewWidget
     {
         /** @var User $user */
         $user = auth()->user();
-        $feeds = Feed::query()->whereIn('id', $user->subscriptions()->select('feed_id'));
-        $problems = (clone $feeds)->whereIn('health', [FeedHealth::Error, FeedHealth::Dead])->count();
-        $warnings = (clone $feeds)->where('health', FeedHealth::Warning)->count();
 
         return [
             Stat::make(__('Unread articles'), (string) UserEntry::query()
@@ -38,9 +40,6 @@ class ReaderOverview extends StatsOverviewWidget
                 ->where('user_id', $user->id)
                 ->where('created_at', '>=', now()->subDay())
                 ->count()),
-            Stat::make(__('Feeds with problems'), (string) $problems)
-                ->description(trans_choice(':count more with warnings|:count more with warnings', $warnings, ['count' => $warnings]))
-                ->color($problems > 0 ? 'danger' : ($warnings > 0 ? 'warning' : 'success')),
         ];
     }
 }

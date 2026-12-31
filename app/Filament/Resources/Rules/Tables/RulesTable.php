@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Rules\Tables;
 
+use App\Enums\RuleKind;
+use App\Filament\Resources\Rules\Pages\ListRules;
 use App\Filament\Resources\Rules\Schemas\RuleForm;
 use App\Models\Rule;
 use App\Services\Rules\RuleTester;
@@ -10,6 +12,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -40,6 +43,7 @@ class RulesTable
             ->defaultSort('position')
             ->reorderable('position')
             ->paginated(false)
+            ->emptyStateHeading(fn (ListRules $livewire): string => $livewire->kind() === RuleKind::Filter ? __('No filters yet') : __('No rules yet'))
             ->recordActions([
                 Action::make('test')
                     ->label(__('Test'))
@@ -54,6 +58,7 @@ class RulesTable
                 ActionGroup::make([
                     EditAction::make()
                         ->slideOver()
+                        ->schema(fn (Schema $schema, Rule $record): Schema => RuleForm::configure($schema->columns(2), $record->kind))
                         ->mutateRecordDataUsing(fn (array $data) => RuleForm::prepareForForm($data))
                         ->mutateDataUsing(fn (array $data) => RuleForm::normalize($data)),
                     Action::make('applyToExisting')

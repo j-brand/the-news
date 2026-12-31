@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property bool $ai_enabled
  * @property bool $digest_enabled
  * @property bool $in_my_feed Rated articles show in "My feed" (only with ai_enabled).
+ * @property-read int|null $subscriptions_count
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */

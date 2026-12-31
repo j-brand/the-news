@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\FeedDelivery;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -171,6 +173,21 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
             'my_feed_digest' => (bool) ($own['my_feed_digest'] ?? false),
             'my_feed_digest_push' => (bool) ($own['my_feed_digest_push'] ?? true),
         ];
+    }
+
+    /**
+     * Subscribed feeds that no longer bring articles, as the reader flags them.
+     *
+     * @return Collection<int, Feed>
+     */
+    public function feedsWithProblems(): Collection
+    {
+        return Feed::query()
+            ->whereIn('id', $this->subscriptions()->select('feed_id'))
+            ->withMax('entries', 'published_at')
+            ->get()
+            ->filter(fn (Feed $feed): bool => $feed->delivery() !== FeedDelivery::Ok)
+            ->values();
     }
 
     /**

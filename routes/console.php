@@ -1,6 +1,6 @@
 <?php
 
-use App\Filament\Widgets\OperationsOverview;
+use App\Support\OperationsStatus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
@@ -15,6 +15,6 @@ Schedule::command('maintenance:prune')->dailyAt('02:45');
 Schedule::command('queue:prune-failed --hours=168')->daily();
 Schedule::command('websub:renew')->dailyAt('02:50');
 // Shown on the admin dashboard: when did the scheduler last run?
-Schedule::call(fn () => Cache::put(OperationsOverview::HEARTBEAT_KEY, now()->toIso8601String(), 3600))
+Schedule::call(fn () => Cache::put(OperationsStatus::HEARTBEAT_KEY, now()->toIso8601String(), 3600))
     ->everyMinute()
     ->name('scheduler-heartbeat');

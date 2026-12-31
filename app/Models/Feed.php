@@ -6,6 +6,7 @@ use App\Enums\FeedDelivery;
 use App\Enums\FeedHealth;
 use App\Enums\FeedType;
 use App\Support\Url;
+use Carbon\CarbonInterface;
 use Database\Factories\FeedFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -198,6 +199,18 @@ class Feed extends Model
             ?? false;
 
         return $silent ? FeedDelivery::Silent : FeedDelivery::Ok;
+    }
+
+    /**
+     * When the feed last delivered, if it does not any more (null: never).
+     */
+    public function deliverySince(): ?CarbonInterface
+    {
+        return match ($this->delivery()) {
+            FeedDelivery::Ok => null,
+            FeedDelivery::Failing => $this->last_success_at,
+            FeedDelivery::Silent => $this->newestEntryAt(),
+        };
     }
 
     /** The hub pushes updates (verified and not expired). */
