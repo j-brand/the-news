@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import MovieRow from '../components/MovieRow.vue';
 import SplitLayout from '../components/SplitLayout.vue';
+import TmdbLogo from '../components/TmdbLogo.vue';
 import {
     cinemaWeekStart,
     dayAt,
@@ -268,6 +269,17 @@ function toggleCinemaOnly(): void {
                     }}<br />
                 </template>
                 {{ $t('Sources') }}: {{ name }}, Wikidata, KinoCheck
+                <!-- Wording and logo are prescribed by TMDB. -->
+                <span
+                    v-if="navigation.cinema?.tmdb"
+                    class="mt-3 flex flex-col items-center gap-1.5"
+                >
+                    <TmdbLogo class="h-2.5" />
+                    <span lang="en">
+                        This product uses the TMDB API but is not endorsed or
+                        certified by TMDB.
+                    </span>
+                </span>
             </p>
         </div>
     </SplitLayout>

@@ -39,6 +39,19 @@ class CinemaSettings
         return $name !== '' ? $name : (string) parse_url($this->url(), PHP_URL_HOST);
     }
 
+    /**
+     * Whether posters and descriptions come from TMDB, too (needs a key).
+     */
+    public function usesTmdb(): bool
+    {
+        return $this->enabled() && $this->tmdbKey() !== '';
+    }
+
+    public function tmdbKey(): string
+    {
+        return trim((string) config('thenews.cinema.tmdb_key'));
+    }
+
     public function now(): CarbonImmutable
     {
         return CarbonImmutable::now((string) config('thenews.cinema.timezone'));

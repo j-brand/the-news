@@ -29,7 +29,7 @@ class SourceClient
         }
 
         if (! $result->successful()) {
-            throw new CinemaException("{$name} answered with HTTP {$result->status}");
+            throw new CinemaException("{$name} answered with HTTP {$result->status}", $result->status);
         }
 
         return $result->body;

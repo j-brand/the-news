@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Cinema\MoviePosters;
 use App\Services\Http\HttpFetchException;
 use App\Services\Http\SafeHttpClient;
 use App\Services\Images\ImageProxy;
@@ -49,7 +50,7 @@ class ImageProxyController extends Controller
 
         return response($result->body, 200, [
             'Content-Type' => $contentType,
-            'Cache-Control' => 'public, max-age=31536000, immutable',
+            'Cache-Control' => 'public, max-age='.(MoviePosters::isImageUrl($url) ? MoviePosters::KEEP_DAYS * 86400 : 31536000).', immutable',
             'X-Content-Type-Options' => 'nosniff',
             // An SVG opened directly must not run scripts on our origin.
             'Content-Security-Policy' => self::CONTENT_SECURITY_POLICY,

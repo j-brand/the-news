@@ -27,12 +27,16 @@ use Illuminate\Support\Carbon;
  * @property list<string> $cast
  * @property string|null $trailer YouTube id
  * @property Carbon|null $trailer_checked_at
+ * @property string|null $tmdb_poster path of the image at TMDB
+ * @property string|null $tmdb_overview
+ * @property Carbon|null $tmdb_checked_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[Fillable([
     'wikidata_id', 'tmdb_id', 'title', 'original_title', 'summary', 'runtime_min', 'fsk',
     'release_date', 'directors', 'cast', 'trailer', 'trailer_checked_at',
+    'tmdb_poster', 'tmdb_overview', 'tmdb_checked_at',
 ])]
 class Movie extends Model
 {
@@ -51,6 +55,7 @@ class Movie extends Model
             'directors' => 'array',
             'cast' => 'array',
             'trailer_checked_at' => 'datetime',
+            'tmdb_checked_at' => 'datetime',
         ];
     }
 

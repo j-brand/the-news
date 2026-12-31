@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Cinema\MoviePosters;
 use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -32,6 +33,7 @@ class PruneMaintenanceData extends Command
                 ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('user_entries')->whereColumn('user_entries.story_id', 'stories.id'))
                 ->delete(),
             ...$this->pruneCinema(),
+            'movies (TMDB)' => app(MoviePosters::class)->forgetOutdated(),
         ];
 
         foreach ($deleted as $table => $count) {

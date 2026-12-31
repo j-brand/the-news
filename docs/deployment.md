@@ -203,6 +203,9 @@ ANTHROPIC_API_KEY=
 # Optional: Bereich „Kino“ im Reader (Kinostarts in Deutschland, Programm dieses Kinos). Ohne Adresse gibt es ihn nicht.
 THENEWS_CINEMA_NAME=
 THENEWS_CINEMA_URL=
+
+# Optional: API-Schlüssel von TMDB (der kurze, nicht der Lesezugriffstoken) für Plakate und Beschreibungen
+TMDB_API_KEY=
 ```
 
 Das Kinoprogramm wird aus der Website des Kinos gelesen (`CinemaPageParser`); der Parser passt nur zu dem

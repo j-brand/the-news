@@ -100,6 +100,10 @@ return [
         'timezone' => 'Europe/Berlin',
         'wikidata_url' => 'https://query.wikidata.org/sparql',
         'kinocheck_url' => 'https://api.kinocheck.com/movies',
+        // Posters and descriptions of films the cinema does not show; off without a key.
+        // TMDB's terms forbid using its data together with AI: never send it to Claude.
+        'tmdb_key' => env('TMDB_API_KEY'),
+        'tmdb_url' => 'https://api.themoviedb.org/3',
         // Releases shown: from … days ago to … days ahead.
         'past_days' => 28,
         'future_days' => 180,

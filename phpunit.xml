@@ -32,5 +32,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="THENEWS_CINEMA_URL" value=""/>
+        <env name="TMDB_API_KEY" value=""/>
     </php>
 </phpunit>

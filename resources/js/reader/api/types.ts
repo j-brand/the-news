@@ -115,6 +115,8 @@ export type Bootstrap = {
         rev: string;
         name: string;
         timezone: string;
+        /** Posters and descriptions come from TMDB, too: show its logo and notice. */
+        tmdb?: boolean;
         updated_at: string | null;
     } | null;
     push: {

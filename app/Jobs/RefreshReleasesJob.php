@@ -10,7 +10,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
 /**
- * German film releases from Wikidata (one request), then their trailers.
+ * German film releases from Wikidata (one request), then their trailers and posters.
  */
 class RefreshReleasesJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -31,5 +31,6 @@ class RefreshReleasesJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         FetchTrailersJob::dispatch();
+        FetchPostersJob::dispatch();
     }
 }

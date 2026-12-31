@@ -49,7 +49,8 @@ Nicht parallel zu einem Tutor-Deploy und nicht montags 04:00.
   `YOUTUBE_API_KEY`, `ANTHROPIC_API_KEY` (Claude; Secret, gehört in den Vault). `THENEWS_ALLOW_PRIVATE_HOSTS` nie setzen.
 - Optional, kein Secret: `THENEWS_CINEMA_NAME` und `THENEWS_CINEMA_URL` (Bereich „Kino“; ohne URL aus). Danach
   einmal `cinema:releases` und `cinema:refresh` ausführen. Ausgehend: Kino-Website, `query.wikidata.org`,
-  `api.kinocheck.com`.
+  `api.kinocheck.com`. Optional dazu `TMDB_API_KEY` (Secret, gehört in den Vault; Plakate, ausgehend
+  `api.themoviedb.org` und `image.tmdb.org`).
 
 ## Zeitfenster (UTC)
 

@@ -25,7 +25,7 @@ class CinemaData
     ) {}
 
     /**
-     * @return array{rev: string, name: string, timezone: string, updated_at: string|null}|null null: turned off
+     * @return array{rev: string, name: string, timezone: string, tmdb: bool, updated_at: string|null}|null null: turned off
      */
     public function summary(User $user): ?array
     {
@@ -37,6 +37,8 @@ class CinemaData
             'rev' => $this->revision($user),
             'name' => $this->cinema->name(),
             'timezone' => $this->cinema->now()->getTimezone()->getName(),
+            // Its terms ask for logo and notice.
+            'tmdb' => $this->cinema->usesTmdb(),
             'updated_at' => $this->cinema->updatedAt(CinemaSettings::PROGRAM)?->toIso8601ZuluString(),
         ];
     }
@@ -84,7 +86,7 @@ class CinemaData
                 (SELECT string_agg(movie_id::text, ',' ORDER BY movie_id) FROM movie_watches WHERE user_id = ? AND is_watched) AS watches
             SQL, [$user->id]);
 
-        return substr(hash('sha256', implode('|', [...(array) $state, $this->cinema->url(), $this->cinema->now()->toDateString()])), 0, 16);
+        return substr(hash('sha256', implode('|', [...(array) $state, $this->cinema->url(), $this->cinema->usesTmdb(), $this->cinema->now()->toDateString()])), 0, 16);
     }
 
     /**
@@ -109,11 +111,11 @@ class CinemaData
             'cinema_from' => $films->pluck('starts_on')->filter()->min(),
             'runtime_min' => $first('runtime_min') ?? $movie->runtime_min,
             'fsk' => $first('fsk') ?? $movie->fsk,
-            'summary' => $first('description') ?? $movie->summary,
+            'summary' => $first('description') ?? ($this->cinema->usesTmdb() ? $movie->tmdb_overview : null) ?? $movie->summary,
             'directors' => $first('directors') ?? $movie->directors,
             'cast' => $first('cast') ?? $movie->cast,
             'trailers' => array_values($trailers),
-            'poster_url' => $this->images->urlOrNull($first('poster_url')),
+            'poster_url' => $this->images->urlOrNull($first('poster_url') ?? ($this->cinema->usesTmdb() ? MoviePosters::imageUrl($movie->tmdb_poster) : null)),
             'cinema_url' => $first('url'),
             'is_watched' => $isWatched,
             'screenings' => $films->flatMap(fn (CinemaFilm $film) => $film->screenings)
