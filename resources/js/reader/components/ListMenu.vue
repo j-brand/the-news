@@ -25,6 +25,7 @@ import { useEntriesStore } from '../stores/entries';
 import { useNavigationStore } from '../stores/navigation';
 import { useSyncStore } from '../stores/sync';
 import { useUiStore } from '../stores/ui';
+import ExpiryMenu from './ExpiryMenu.vue';
 
 const props = defineProps<{
     canShowRead: boolean;
@@ -58,6 +59,25 @@ async function setFolderDot(dot: boolean): Promise<void> {
             updateFolder(current.id, {
                 unread_indicator: dot ? 'dot' : 'count',
             }),
+        );
+    }
+}
+
+/** What applies to the feed without an expiry of its own: its folder's, else the default. */
+const inheritedExpiry = computed(
+    () =>
+        navigation.folders.find((f) => f.id === subscription.value?.folder_id)
+            ?.expire_hours ?? navigation.defaultExpiry,
+);
+
+async function setExpiry(
+    hours: number | null,
+    inherited: number | null,
+    update: () => Promise<unknown>,
+): Promise<void> {
+    if ((await changeFeed(update)) && (hours ?? inherited)) {
+        toast.success(
+            trans('Saved. Expired articles will soon count as read.'),
         );
     }
 }
@@ -226,6 +246,19 @@ async function remove(): Promise<void> {
                 >
                     {{ $t('Hide count') }}
                 </DropdownMenuCheckboxItem>
+                <ExpiryMenu
+                    :value="folder.expire_hours ?? null"
+                    :inherited="navigation.defaultExpiry"
+                    :disabled="!sync.online"
+                    @change="
+                        (hours) =>
+                            setExpiry(hours, navigation.defaultExpiry, () =>
+                                updateFolder(folder!.id, {
+                                    expire_hours: hours,
+                                }),
+                            )
+                    "
+                />
             </template>
             <template v-if="subscription">
                 <DropdownMenuSeparator />
@@ -263,6 +296,19 @@ async function remove(): Promise<void> {
                         </DropdownMenuItem>
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
+                <ExpiryMenu
+                    :value="subscription.expire_hours ?? null"
+                    :inherited="inheritedExpiry"
+                    :disabled="!sync.online"
+                    @change="
+                        (hours) =>
+                            setExpiry(hours, inheritedExpiry, () =>
+                                updateSubscription(subscription!.id, {
+                                    expire_hours: hours,
+                                }),
+                            )
+                    "
+                />
                 <DropdownMenuItem
                     :disabled="!sync.online"
                     class="text-destructive"

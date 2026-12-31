@@ -42,6 +42,11 @@ export function formatTime(iso: string): string {
     return time.format(new Date(iso));
 }
 
+/** "24.12.26" in the device's time zone. */
+export function formatDate(iso: string): string {
+    return shortDate.format(new Date(iso));
+}
+
 export function formatLong(iso: string): string {
     return longDate.format(new Date(iso));
 }

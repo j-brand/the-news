@@ -13,6 +13,7 @@ use App\Services\Feeds\Discovery\FeedSearchException;
 use App\Services\Feeds\Resolvers\SourceResolverChain;
 use App\Services\Http\HttpFetchException;
 use App\Services\Images\ImageProxy;
+use App\Support\ExpiryOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -99,6 +100,7 @@ class SubscriptionController extends Controller
         $data = $request->validate([
             'title_override' => ['sometimes', 'nullable', 'string', 'max:250'],
             'folder_id' => ['sometimes', 'nullable', 'integer', Rule::exists('folders', 'id')->where('user_id', $user->id)],
+            'expire_hours' => ['sometimes', 'nullable', 'integer', Rule::in(ExpiryOptions::allowed())],
         ]);
 
         $subscription->update($data);

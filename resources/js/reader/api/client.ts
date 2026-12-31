@@ -115,6 +115,7 @@ export function fetchEntries(
         cursor?: string | null;
         order?: 'newest' | 'oldest';
         minRelevance?: number;
+        timeoutMs?: number;
     } = {},
 ): Promise<EntryPage> {
     return request(
@@ -126,6 +127,7 @@ export function fetchEntries(
                 min_relevance: options.minRelevance,
             },
         }),
+        { timeoutMs: options.timeoutMs },
     );
 }
 
@@ -297,7 +299,11 @@ export async function subscribe(
 
 export async function updateSubscription(
     id: number,
-    changes: { title_override?: string | null; folder_id?: number | null },
+    changes: {
+        title_override?: string | null;
+        folder_id?: number | null;
+        expire_hours?: number | null;
+    },
 ): Promise<Subscription> {
     const response = await request<{ data: Subscription }>(
         SubscriptionController.update.url(id),
@@ -315,7 +321,10 @@ export function unsubscribe(id: number): Promise<void> {
 
 export async function updateFolder(
     id: number,
-    changes: { unread_indicator: UnreadIndicator },
+    changes: {
+        unread_indicator?: UnreadIndicator;
+        expire_hours?: number | null;
+    },
 ): Promise<Folder> {
     const response = await request<{ data: Folder }>(
         FolderController.update.url(id),

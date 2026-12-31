@@ -105,6 +105,12 @@ export async function listLocal(
         oldestFirst: boolean;
         /** "Only important" (see isImportant). */
         minRelevance?: number;
+        /**
+         * Given: end the page where the content of an entry is still being
+         * fetched, and call this, so the caller can go on at the server
+         * instead of skipping it.
+         */
+        onMissing?: () => void;
     },
 ): Promise<StoredEntry[]> {
     const index = db.entries.where('[published_at+id]');
@@ -118,14 +124,22 @@ export async function listLocal(
             : index.below([after.published_at, after.id])
         : db.entries.orderBy('[published_at+id]');
 
+    const belongs = (e: StoredEntry) =>
+        matchesScope(e, scope, context) &&
+        (options.minRelevance === undefined ||
+            isImportant(e, options.minRelevance));
+
     return (oldestFirst ? range : range.reverse())
-        .filter(
-            (e) =>
-                e.has_content &&
-                matchesScope(e, scope, context) &&
-                (options.minRelevance === undefined ||
-                    isImportant(e, options.minRelevance)),
-        )
+        .until((e) => {
+            if (!options.onMissing || e.has_content || !belongs(e)) {
+                return false;
+            }
+
+            options.onMissing();
+
+            return true;
+        })
+        .filter((e) => e.has_content && belongs(e))
         .limit(options.limit)
         .toArray();
 }
@@ -189,9 +203,10 @@ export async function applyStates(states: EntryState[]): Promise<number[]> {
                     content_rev: state.content_rev,
                     saved_search_ids: savedSearchIds,
                     // Content changed on the server: fetch it again.
-                    has_content:
+                    stale:
                         local.has_content &&
-                        local.content_rev === state.content_rev,
+                        (local.stale === true ||
+                            local.content_rev !== state.content_rev),
                 });
 
                 return;
@@ -219,6 +234,7 @@ export async function applyStates(states: EntryState[]): Promise<number[]> {
                 has_full_text: false,
                 audio: null,
                 has_content: false,
+                stale: false,
                 images_cached: false,
                 saved_search_ids: savedSearchIds,
                 ...rating,
@@ -258,10 +274,32 @@ function localReadIsNewer(local: StoredEntry, state: EntryState): boolean {
     );
 }
 
-export async function idsWithoutContent(): Promise<number[]> {
-    const rows = await db.entries.filter((e) => !e.has_content).toArray();
+/**
+ * Entries whose content is still to be fetched, in the order they are most
+ * likely to be read: "my feed", then saved ones, then the rest, each newest
+ * first.
+ */
+export async function idsWithoutContent(
+    context: Pick<FeedContext, 'myFeedFeeds'>,
+): Promise<number[]> {
+    const rows = await db.entries
+        .filter((e) => !e.has_content || e.stale === true)
+        .toArray();
+    const rank = (e: StoredEntry) =>
+        !e.is_read && inMyFeed(e, context)
+            ? 0
+            : e.is_read_later || e.is_starred
+              ? 1
+              : 2;
 
-    return rows.map((e) => e.id);
+    return rows
+        .sort(
+            (a, b) =>
+                rank(a) - rank(b) ||
+                b.published_at.localeCompare(a.published_at) ||
+                b.id - a.id,
+        )
+        .map((e) => e.id);
 }
 
 /** Fills in content from the batch endpoint; flags stay as they are locally. */
@@ -280,6 +318,7 @@ export async function storeContent(details: EntryDetail[]): Promise<void> {
                 audio: detail.audio ?? null,
                 content_rev: detail.content_rev,
                 has_content: true,
+                stale: false,
                 images_cached: false,
             });
         }

@@ -8,6 +8,8 @@ import type { Bootstrap, EntryDetail, Mutation } from '../api/types';
  */
 export type StoredEntry = EntryDetail & {
     has_content: boolean;
+    /** The content changed on the server; the old one stays readable until it is fetched again. */
+    stale?: boolean;
     images_cached: boolean;
     /** Saved searches this entry matches (precomputed on the server). */
     saved_search_ids: number[];
@@ -27,6 +29,11 @@ export type MetaValues = {
     bootstrap: Bootstrap;
     cursor: string | null;
     highWaterMark: number;
+    /**
+     * Entries of pulls whose content is not completely on the device yet, and
+     * the high-water mark before them. Gone once everything is there.
+     */
+    incomplete: { mark: number; ids: number[] };
     lastSyncAt: string;
     userId: number;
     /** Copy of the XSRF cookie for the service worker's background sync. */
@@ -102,6 +109,18 @@ class ReaderDatabase extends Dexie {
                     .toCollection()
                     .modify((entry) => {
                         entry.feedback ??= null;
+                    }),
+            );
+
+        // Changed content stays readable: rows stored before are up to date.
+        this.version(6)
+            .stores({})
+            .upgrade((tx) =>
+                tx
+                    .table<StoredEntry, number>('entries')
+                    .toCollection()
+                    .modify((entry) => {
+                        entry.stale ??= false;
                     }),
             );
     }

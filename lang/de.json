@@ -815,5 +815,20 @@
     "Removed from starred.": "Aus den Favoriten entfernt.",
     "This can no longer be undone.": "Das lässt sich nicht mehr rückgängig machen.",
     "This link is too long to be saved.": "Dieser Link ist zu lang zum Speichern.",
-    "The server did not accept a change.": "Der Server hat eine Änderung nicht angenommen."
+    "The server did not accept a change.": "Der Server hat eine Änderung nicht angenommen.",
+    "This feed has not been reachable since :date.": "Dieser Feed ist seit dem :date nicht erreichbar.",
+    "This feed has never been reachable.": "Dieser Feed war noch nie erreichbar.",
+    "This feed has brought nothing new since :date.": "Dieser Feed hat seit dem :date nichts Neues gebracht.",
+    "This feed has no recent articles.": "Dieser Feed bringt keine aktuellen Artikel.",
+    "Its address may have changed.": "Vielleicht hat sich seine Adresse geändert.",
+    "Look for a new address": "Neue Adresse suchen",
+    "Hide notice": "Ausblenden",
+    "Brings no new articles": "Bringt keine neuen Artikel",
+    "A feed brings no new articles": "Ein Feed bringt keine neuen Artikel",
+    "Unread articles expire": "Ungelesenes läuft ab",
+    "Older ones count as read. Starred and read-later articles stay.": "Älteres gilt als gelesen. Favoriten und Später-lesen bleiben.",
+    "Default (:value)": "Standard (:value)",
+    ":count hour|:count hours": ":count Stunde|:count Stunden",
+    ":count day|:count days": ":count Tag|:count Tage",
+    "Saved. Expired articles will soon count as read.": "Gespeichert. Abgelaufenes gilt in Kürze als gelesen."
 }

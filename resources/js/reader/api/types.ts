@@ -15,6 +15,15 @@ export type Folder = {
     unread_indicator?: UnreadIndicator;
     /** Claude rates it and its important articles show in "my feed"; missing from older servers. */
     in_my_feed?: boolean;
+    /** See Subscription.expire_hours. */
+    expire_hours?: number | null;
+};
+
+/** Whether a feed still brings articles (App\Enums\FeedDelivery). */
+export type FeedDelivery = {
+    state: 'ok' | 'failing' | 'silent';
+    /** When it last did; null: never. */
+    since: string | null;
 };
 
 export type Subscription = {
@@ -27,6 +36,10 @@ export type Subscription = {
     position: number;
     view_mode: ViewMode | null;
     health: 'ok' | 'warning' | 'error' | 'dead';
+    /** Hours until unread articles count as read; 0: never; null: inherited. Missing in older bootstraps. */
+    expire_hours?: number | null;
+    /** Missing in older bootstraps. */
+    delivery?: FeedDelivery;
 };
 
 export type SearchFilters = {

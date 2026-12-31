@@ -1,7 +1,7 @@
 import { useLocalStorage } from '@vueuse/core';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { ViewMode } from '../api/types';
+import type { FeedDelivery, ViewMode } from '../api/types';
 
 /** "Only important" keeps articles rated at least this (0–3) and unrated ones. */
 export const IMPORTANT_RELEVANCE = 2;
@@ -68,6 +68,40 @@ export const useUiStore = defineStore('ui', () => {
         dismissedDigests.value = [...dismissedDigests.value, id].slice(-50);
     }
 
+    /**
+     * Notices about feeds without new articles, hidden on this device. The key
+     * holds the date, so a feed that recovers and stops again is pointed out anew.
+     */
+    const dismissedFeedProblems = useLocalStorage<string[]>(
+        'reader.dismissedFeedProblems',
+        [],
+    );
+
+    function feedProblemKey(feedId: number, problem: FeedDelivery): string {
+        return `${feedId}:${problem.state}:${problem.since ?? ''}`;
+    }
+
+    function dismissFeedProblem(feedId: number, problem: FeedDelivery): void {
+        dismissedFeedProblems.value = [
+            ...dismissedFeedProblems.value,
+            feedProblemKey(feedId, problem),
+        ].slice(-100);
+    }
+
+    function isFeedProblemDismissed(
+        feedId: number,
+        problem: FeedDelivery,
+    ): boolean {
+        const key = feedProblemKey(feedId, problem);
+
+        // The server forgets the date once the feed's last article is deleted.
+        return dismissedFeedProblems.value.some((dismissed) =>
+            problem.since === null
+                ? dismissed.startsWith(key)
+                : dismissed === key,
+        );
+    }
+
     const collapsedFolders = useLocalStorage<number[]>(
         'reader.collapsedFolders',
         [],
@@ -97,5 +131,7 @@ export const useUiStore = defineStore('ui', () => {
         toggleFolder,
         dismissedDigests,
         dismissDigest,
+        dismissFeedProblem,
+        isFeedProblemDismissed,
     };
 });

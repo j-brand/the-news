@@ -202,7 +202,18 @@ watch(
         try {
             // Offline store first; the server only for entries not kept offline.
             const stored = await db.entries.get(id);
-            const fetched = stored?.has_content ? stored : await fetchEntry(id);
+            const readable = stored?.has_content ? stored : null;
+            const fetched =
+                readable && !(readable.stale && sync.online)
+                    ? readable
+                    : await fetchEntry(id).catch((error: unknown) => {
+                          // An older version is better than none.
+                          if (readable) {
+                              return readable;
+                          }
+
+                          throw error;
+                      });
 
             if (id !== entryId.value) {
                 return;

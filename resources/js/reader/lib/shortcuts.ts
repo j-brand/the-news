@@ -141,7 +141,7 @@ export function useReaderShortcuts(): void {
             void entries.markAllRead();
         },
         r: () => {
-            void sync.sync().then(() => {
+            void sync.refresh().then(() => {
                 if (entries.scope !== null) {
                     void entries.open(entries.scope, true);
                 }

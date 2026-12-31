@@ -60,6 +60,8 @@ export const useSyncStore = defineStore('sync', () => {
     const storage = ref<{ usage: number; persisted: boolean } | null>(null);
 
     const syncedListeners = new Set<() => void>();
+    /** Waiting in refresh() for the first new articles. */
+    let refreshing: (() => void)[] = [];
     let queue: Promise<unknown> = Promise.resolve();
     let currentSync: Promise<void> | null = null;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -84,9 +86,26 @@ export const useSyncStore = defineStore('sync', () => {
         syncedListeners.add(listener);
     }
 
+    function notifySynced(): void {
+        syncedListeners.forEach((listener) => listener());
+        refreshing.forEach((resolve) => resolve());
+        refreshing = [];
+    }
+
+    /** Syncs, and resolves as soon as the first new articles can be read. */
+    function refresh(): Promise<void> {
+        const readable = new Promise<void>((resolve) =>
+            refreshing.push(resolve),
+        );
+
+        return Promise.race([sync(), readable]);
+    }
+
     async function init(): Promise<void> {
         onSessionExpired(() => (sessionExpired.value = true));
         lastSyncAt.value = (await getMeta('lastSyncAt')) ?? null;
+        const incomplete = await getMeta('incomplete');
+        incomplete?.ids.forEach((id) => arrivals.set(id, incomplete.mark));
         await refreshStatus();
 
         watch(online, (isOnline) => isOnline && void sync());
@@ -167,7 +186,7 @@ export const useSyncStore = defineStore('sync', () => {
             sessionExpired.value = false;
             lastSyncAt.value = new Date().toISOString();
             await setMeta('lastSyncAt', lastSyncAt.value);
-            syncedListeners.forEach((listener) => listener());
+            notifySynced();
 
             void prefetchImages();
             void requestPersistentStorage();
@@ -197,19 +216,37 @@ export const useSyncStore = defineStore('sync', () => {
         let page: string | null = null;
         // A full sync replaces the store: whatever it does not send is gone.
         const seen = new Set<number>();
-        const previousMark = (await getMeta('highWaterMark')) ?? 0;
-        const addedInPull: number[] = [];
+        let previousMark = (await getMeta('highWaterMark')) ?? 0;
+        let incompleteBefore = await getMeta('incomplete');
+        let addedInPull: number[] = [];
 
         for (;;) {
             const response = await fetchSync(cursor, page);
             // Marked as read meanwhile: decide between that and the pulled states only
             // when "Undo" is over, or it would restore an outdated state.
             await holdsExpired();
-            const added = await applyStates(response.states);
-            added.forEach((id) => {
-                arrivals.set(id, previousMark);
-                addedInPull.push(id);
-            });
+            // Together, so that an aborted pull leaves no rows nobody knows about.
+            await db.transaction(
+                'rw',
+                db.entries,
+                db.outbox,
+                db.meta,
+                async () => {
+                    const added = await applyStates(response.states);
+                    addedInPull.push(...added);
+
+                    if (added.length > 0) {
+                        await setMeta('incomplete', {
+                            mark: incompleteBefore?.mark ?? previousMark,
+                            ids: [
+                                ...(incompleteBefore?.ids ?? []),
+                                ...addedInPull,
+                            ],
+                        });
+                    }
+                },
+            );
+            addedInPull.forEach((id) => arrivals.set(id, previousMark));
             response.states.forEach((state) => seen.add(state.id));
 
             if (response.next_page !== null) {
@@ -229,6 +266,11 @@ export const useSyncStore = defineStore('sync', () => {
             if (knownUser !== undefined && knownUser !== bootstrap.user.id) {
                 await clearLocalData();
                 await setMeta('userId', bootstrap.user.id);
+                arrivals.clear();
+                seen.clear();
+                previousMark = 0;
+                incompleteBefore = undefined;
+                addedInPull = [];
                 cursor = null;
                 page = null;
 
@@ -250,11 +292,18 @@ export const useSyncStore = defineStore('sync', () => {
 
             await setMeta('userId', bootstrap.user.id);
             await setMeta('cursor', response.cursor);
-            await setMeta('highWaterMark', response.high_water_mark);
             // Nothing new was delivered: these are older entries that came back to the device.
             if (response.high_water_mark <= previousMark) {
                 addedInPull.forEach((id) => arrivals.delete(id));
+
+                if (incompleteBefore) {
+                    await setMeta('incomplete', incompleteBefore);
+                } else {
+                    await db.meta.delete('incomplete');
+                }
             }
+
+            await setMeta('highWaterMark', response.high_water_mark);
             await navigation.applyBootstrap(
                 (await hasUnsentMarkRead())
                     ? { ...bootstrap, counts: navigation.counts }
@@ -283,7 +332,7 @@ export const useSyncStore = defineStore('sync', () => {
     }
 
     async function fetchContent(): Promise<void> {
-        const ids = await idsWithoutContent();
+        const ids = await idsWithoutContent(navigation.feedContext);
 
         for (let i = 0; i < ids.length; i += CONTENT_BATCH_SIZE) {
             const chunk = ids.slice(i, i + CONTENT_BATCH_SIZE);
@@ -295,7 +344,14 @@ export const useSyncStore = defineStore('sync', () => {
             await db.entries.bulkDelete(
                 chunk.filter((id) => !returned.has(id)),
             );
+
+            // The newest are there: show them while the rest is still loading.
+            if (i === 0 && ids.length > CONTENT_BATCH_SIZE) {
+                notifySynced();
+            }
         }
+
+        await db.meta.delete('incomplete');
     }
 
     function imagePrefetchAllowed(): boolean {
@@ -417,6 +473,7 @@ export const useSyncStore = defineStore('sync', () => {
         storage,
         init,
         sync,
+        refresh,
         arrivedSince,
         flushSoon,
         flushNow,

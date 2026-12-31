@@ -20,6 +20,10 @@ return [
         // After this many consecutive failures spanning `dead_after_days`, a feed is disabled.
         'dead_after_failures' => 10,
         'dead_after_days' => 7,
+        // The reader points out feeds that could not be fetched for this long …
+        'failing_after_days' => 3,
+        // … or brought nothing new for this long.
+        'silent_after_days' => 60,
         // How many existing entries a new subscriber receives from an already known feed.
         'backfill_entries' => 50,
     ],

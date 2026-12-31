@@ -6,6 +6,7 @@ use App\Enums\UnreadIndicator;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FolderResource;
 use App\Models\User;
+use App\Support\ExpiryOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -37,7 +38,8 @@ class FolderController extends Controller
         $user = $request->user();
         $folder = $user->folders()->findOrFail($folderId);
         $data = $request->validate([
-            'unread_indicator' => ['required', Rule::enum(UnreadIndicator::class)],
+            'unread_indicator' => ['sometimes', 'required', Rule::enum(UnreadIndicator::class)],
+            'expire_hours' => ['sometimes', 'nullable', 'integer', Rule::in(ExpiryOptions::allowed())],
         ]);
 
         $folder->update($data);

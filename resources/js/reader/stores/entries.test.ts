@@ -1,14 +1,31 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { toast } from 'vue-sonner';
-import { fetchEntryBatch, fetchSync, sendMutations } from '../api/client';
+import {
+    fetchEntries,
+    fetchEntryBatch,
+    fetchSearch,
+    fetchSync,
+    sendMutations,
+} from '../api/client';
 import type { Bootstrap } from '../api/types';
-import { db, setMeta } from '../db/schema';
+import { db, getMeta, setMeta } from '../db/schema';
 import type { StoredEntry } from '../db/schema';
 import { completeLocally, useEntriesStore } from './entries';
 import { useNavigationStore } from './navigation';
 import { useSyncStore } from './sync';
 import { useUiStore } from './ui';
+
+const network = vi.hoisted(() => ({ online: { value: true } }));
+
+vi.mock('@vueuse/core', async (importOriginal) => {
+    network.online = (await import('vue')).ref(true);
+
+    return {
+        ...(await importOriginal<typeof import('@vueuse/core')>()),
+        useOnline: () => network.online,
+    };
+});
 
 vi.mock('vue-sonner', () => ({
     toast: Object.assign(vi.fn(), {
@@ -76,6 +93,7 @@ const bootstrap: Bootstrap = {
 beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     setActivePinia(createPinia());
+    network.online.value = true;
     await Promise.all([db.entries.clear(), db.outbox.clear(), db.meta.clear()]);
     await setMeta('userId', 1);
     await useNavigationStore().applyBootstrap(structuredClone(bootstrap));
@@ -405,6 +423,269 @@ describe('articles synced after the list was opened', () => {
         await entries.markAllRead();
 
         expect((await db.entries.get(2))?.is_read).toBe(true);
+    });
+});
+
+describe('while articles are still being fetched', () => {
+    beforeEach(async () => {
+        vi.mocked(fetchEntries).mockClear();
+        await db.entries.bulkPut([
+            stored(1, 9),
+            stored(2, 10, { has_content: false }),
+            stored(3, 11),
+        ]);
+    });
+
+    it('continues at the server where the device has a gap', async () => {
+        vi.mocked(fetchEntries).mockResolvedValueOnce({
+            data: [stored(2, 10), stored(1, 9)],
+            next_cursor: null,
+            high_water_mark: 0,
+        } as never);
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await entries.loadMore();
+
+        expect(entries.entries.map((e) => e.id)).toEqual([3, 2, 1]);
+        expect(atob(vi.mocked(fetchEntries).mock.lastCall![1]!.cursor!)).toBe(
+            '2026-10-28T11:00:00Z|3',
+        );
+    });
+
+    it('shows what is behind the gap when the server does not answer', async () => {
+        vi.mocked(fetchEntries).mockRejectedValue(new Error('timeout'));
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await entries.loadMore();
+
+        expect(entries.entries.map((e) => e.id)).toEqual([3, 1]);
+        expect(entries.failed).toBe(false);
+
+        await entries.loadMore();
+        expect(entries.failed).toBe(true);
+        vi.mocked(fetchEntries).mockReset();
+    });
+
+    it('goes on with the device when it goes offline at a gap', async () => {
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        network.online.value = false;
+        await entries.loadMore();
+
+        expect(entries.entries.map((e) => e.id)).toEqual([3, 1]);
+        expect(entries.finished).toBe(true);
+    });
+
+    it('leaves out articles from the server that were read on the device', async () => {
+        await db.entries.update(1, { is_read: true });
+        vi.mocked(fetchEntries).mockResolvedValueOnce({
+            data: [stored(2, 10), stored(1, 9)],
+            next_cursor: null,
+            high_water_mark: 0,
+        } as never);
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        await entries.loadMore();
+
+        expect(entries.entries.map((e) => e.id)).toEqual([3, 2]);
+    });
+
+    it('does not mark articles as read that the list could not show', async () => {
+        await db.entries.clear();
+        await db.entries.put(stored(1, 9));
+        await setMeta('highWaterMark', 50);
+        await setMeta('cursor', '8');
+        await setMeta('lastSyncAt', new Date().toISOString());
+        vi.mocked(fetchSync).mockResolvedValueOnce({
+            states: [{ ...stored(2, 10), offline: true }],
+            next_page: null,
+            cursor: '9',
+            high_water_mark: 60,
+            deleted: [],
+            bootstrap: structuredClone(bootstrap),
+        } as never);
+        vi.mocked(fetchEntryBatch).mockRejectedValueOnce(new Error('timeout'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const sync = useSyncStore();
+        await sync.sync();
+        warn.mockRestore();
+        network.online.value = false;
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        expect(entries.entries.map((e) => e.id)).toEqual([1]);
+
+        await entries.markAllRead();
+
+        expect((await db.entries.get(1))?.is_read).toBe(true);
+        expect((await db.entries.get(2))?.is_read).toBe(false);
+        const queued = (await db.outbox.toArray()).map((i) => i.mutation);
+        expect(queued).toMatchObject([
+            { type: 'entries.mark_read', max_id: 50 },
+        ]);
+        // The one that stays unread still counts.
+        expect(useNavigationStore().unreadForFeed(1)).toBe(1);
+    });
+
+    it('asks the server again after the connection broke during a page', async () => {
+        await db.entries.bulkDelete([1, 2]);
+        const entries = useEntriesStore();
+        await entries.open({ view: 'unread', feed_id: 1 });
+        vi.mocked(fetchEntries).mockImplementationOnce(async () => {
+            network.online.value = false;
+            throw new Error('network');
+        });
+        await entries.loadMore();
+        expect(entries.failed).toBe(true);
+
+        network.online.value = true;
+        vi.mocked(fetchEntries).mockResolvedValueOnce({
+            data: [stored(1, 9)],
+            next_cursor: null,
+            high_water_mark: 0,
+        } as never);
+        await entries.loadMore();
+
+        expect(entries.entries.map((e) => e.id)).toEqual([3, 1]);
+    });
+
+    it('remembers articles of a pull that was aborted between pages', async () => {
+        await db.entries.clear();
+        await setMeta('highWaterMark', 50);
+        vi.mocked(fetchSync)
+            .mockResolvedValueOnce({
+                states: [{ ...stored(2, 10), offline: true }],
+                next_page: '2',
+            } as never)
+            .mockRejectedValueOnce(new Error('timeout'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await useSyncStore().sync();
+        warn.mockRestore();
+
+        expect(await getMeta('incomplete')).toEqual({ mark: 50, ids: [2] });
+    });
+
+    it('forgets the marks of another account on the device', async () => {
+        await setMeta('highWaterMark', 50);
+        const page = {
+            states: [{ ...stored(9, 10), offline: true }],
+            next_page: null,
+            cursor: '9',
+            high_water_mark: 50,
+            deleted: [],
+            bootstrap: {
+                ...structuredClone(bootstrap),
+                user: { ...bootstrap.user, id: 2 },
+            },
+        };
+        vi.mocked(fetchSync)
+            .mockResolvedValueOnce(page as never)
+            .mockResolvedValueOnce(page as never);
+        vi.mocked(fetchEntryBatch).mockRejectedValueOnce(new Error('timeout'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await useSyncStore().sync();
+        warn.mockRestore();
+
+        expect(await getMeta('incomplete')).toEqual({ mark: 0, ids: [9] });
+    });
+
+    it('a refresh is done after the first batch, the sync after the last', async () => {
+        await db.entries.clear();
+        vi.mocked(fetchEntryBatch).mockClear();
+        const rows = Array.from({ length: 150 }, (_, i) => stored(i + 1, 12));
+        vi.mocked(fetchSync).mockResolvedValueOnce({
+            states: rows.map((row) => ({ ...row, offline: true })),
+            next_page: null,
+            cursor: '9',
+            high_water_mark: 150,
+            deleted: [],
+            bootstrap: structuredClone(bootstrap),
+        } as never);
+        let sendRest = () => {};
+        vi.mocked(fetchEntryBatch)
+            .mockImplementationOnce(
+                async (ids) => rows.filter((r) => ids.includes(r.id)) as never,
+            )
+            .mockImplementationOnce(
+                (ids) =>
+                    new Promise((resolve) => {
+                        sendRest = () =>
+                            resolve(
+                                rows.filter((r) => ids.includes(r.id)) as never,
+                            );
+                    }),
+            );
+        const sync = useSyncStore();
+        const readable = () => db.entries.filter((e) => e.has_content).count();
+
+        await sync.refresh();
+        expect(await readable()).toBe(100);
+        expect(sync.running).toBe(true);
+
+        const finished = sync.sync();
+        await vi.waitFor(() =>
+            expect(fetchEntryBatch).toHaveBeenCalledTimes(2),
+        );
+        sendRest();
+        await finished;
+        expect(await readable()).toBe(150);
+        expect(await getMeta('incomplete')).toBeUndefined();
+    });
+});
+
+describe('search', () => {
+    it('does not end the list opened before its answer arrives', async () => {
+        let answer = () => {};
+        vi.mocked(fetchSearch).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    answer = () =>
+                        resolve({
+                            data: [stored(9, 9)],
+                            next_page: null,
+                        } as never);
+                }),
+        );
+        await db.entries.put(stored(1, 11));
+        const entries = useEntriesStore();
+        const searching = entries.openSearch('linux');
+        await entries.open({ view: 'unread', feed_id: 1 });
+
+        answer();
+        await searching;
+
+        expect(entries.entries.map((e) => e.id)).toEqual([1]);
+        expect(entries.finished).toBe(false);
+    });
+});
+
+describe('feeds without new articles', () => {
+    it('are pointed out until hidden, and again when they stop anew', () => {
+        const navigation = useNavigationStore();
+        const silent = (since: string) => ({
+            ...bootstrap.subscriptions[0],
+            delivery: { state: 'silent' as const, since },
+        });
+        const first = silent('2026-08-01T00:00:00Z');
+        expect(navigation.deliveryProblem(first)).toEqual(first.delivery);
+
+        useUiStore().dismissFeedProblem(1, first.delivery);
+
+        expect(navigation.deliveryProblem(first)).toBeNull();
+        // Its last article was deleted, and with it the date.
+        expect(
+            navigation.deliveryProblem({
+                ...first,
+                delivery: { state: 'silent', since: null },
+            }),
+        ).toBeNull();
+        expect(
+            navigation.deliveryProblem(silent('2026-10-01T00:00:00Z')),
+        ).not.toBeNull();
+        expect(
+            navigation.deliveryProblem(bootstrap.subscriptions[0]),
+        ).toBeNull();
     });
 });
 

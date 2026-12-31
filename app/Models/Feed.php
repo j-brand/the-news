@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FeedDelivery;
 use App\Enums\FeedHealth;
 use App\Enums\FeedType;
 use App\Support\Url;
@@ -161,6 +162,42 @@ class Feed extends Model
         Subscription::query()->firstOrCreate(['user_id' => $user->id, 'feed_id' => $feed->id]);
 
         return $feed;
+    }
+
+    /**
+     * Publish time of the newest entry; preloaded with
+     * `withMax('entries', 'published_at')` when many feeds are listed.
+     */
+    public function newestEntryAt(): ?Carbon
+    {
+        $newest = array_key_exists('entries_max_published_at', $this->attributes)
+            ? $this->attributes['entries_max_published_at']
+            : $this->entries()->max('published_at');
+
+        return $newest !== null ? Carbon::parse($newest) : null;
+    }
+
+    public function delivery(): FeedDelivery
+    {
+        // Filled by the user, never fetched.
+        if ($this->type === FeedType::Saved) {
+            return FeedDelivery::Ok;
+        }
+
+        $failingSince = now()->subDays((int) config('thenews.fetch.failing_after_days'));
+
+        if ($this->disabled_at !== null
+            || ($this->consecutive_failures > 0 && ($this->last_success_at ?? $this->created_at)?->lessThan($failingSince))) {
+            return FeedDelivery::Failing;
+        }
+
+        $silentSince = now()->subDays((int) config('thenews.fetch.silent_after_days'));
+        // Old items are never stored, so a feed of only those has no entry at all.
+        $silent = $this->newestEntryAt()?->lessThan($silentSince)
+            ?? $this->created_at?->lessThan($failingSince)
+            ?? false;
+
+        return $silent ? FeedDelivery::Silent : FeedDelivery::Ok;
     }
 
     /** The hub pushes updates (verified and not expired). */

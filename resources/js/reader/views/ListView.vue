@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import type { EntryView, ViewMode } from '../api/types';
 import DigestCard from '../components/DigestCard.vue';
 import EntryList from '../components/EntryList.vue';
+import FeedNotice from '../components/FeedNotice.vue';
 import ListMenu from '../components/ListMenu.vue';
 import SplitLayout from '../components/SplitLayout.vue';
 import { scopeFromRoute } from '../router';
@@ -101,7 +102,7 @@ watch(
 );
 
 async function refresh(): Promise<void> {
-    await sync.sync();
+    await sync.refresh();
     await entries.open(scope.value, true);
 }
 </script>
@@ -165,6 +166,9 @@ async function refresh(): Promise<void> {
         <EntryList class="flex-1" :mode="viewMode">
             <template v-if="scope.folder_id !== undefined" #before>
                 <DigestCard :folder-id="scope.folder_id" />
+            </template>
+            <template v-else-if="scope.feed_id !== undefined" #before>
+                <FeedNotice :feed-id="scope.feed_id!" />
             </template>
             <template v-else-if="scope.my_feed" #before>
                 <DigestCard :folder-id="null" />

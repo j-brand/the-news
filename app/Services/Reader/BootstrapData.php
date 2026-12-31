@@ -38,7 +38,9 @@ class BootstrapData
             ),
             'tags' => TagResource::collection($user->tags()->orderBy('name')->get()),
             'subscriptions' => SubscriptionResource::collection(
-                $user->subscriptions()->with('feed:id,title,url,site_url,icon_url,health')->get(),
+                $user->subscriptions()->with(['feed' => fn ($feeds) => $feeds
+                    ->select(['id', 'type', 'title', 'url', 'site_url', 'icon_url', 'health', 'consecutive_failures', 'disabled_at', 'last_success_at', 'created_at'])
+                    ->withMax('entries', 'published_at')])->get(),
             ),
             'counts' => $this->counter->counts($user),
             'digests' => DigestResource::collection($this->digests($user)),

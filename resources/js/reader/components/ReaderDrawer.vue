@@ -17,6 +17,7 @@ import {
     Tag as TagIcon,
     Star,
     Sun,
+    TriangleAlert,
     UserCog,
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
@@ -47,6 +48,17 @@ function hasNewDigest(folderId: number | null): boolean {
 
     return digest !== undefined && !ui.dismissedDigests.includes(digest.id);
 }
+
+/** A collapsed folder stands in for its feeds that bring no new articles. */
+function hidesProblem(folderId: number): boolean {
+    return (
+        ui.collapsedFolders.includes(folderId) &&
+        (navigation.subscriptionsByFolder.get(folderId) ?? []).some(
+            (subscription) => navigation.deliveryProblem(subscription) !== null,
+        )
+    );
+}
+
 const { appearance, updateAppearance } = useAppearance();
 
 const nextAppearance = computed(
@@ -267,8 +279,17 @@ async function logOut(): Promise<void> {
                             :dot="navigation.folderUsesDot(folder.id)"
                             @navigate="emit('navigate')"
                         >
-                            <template v-if="hasNewDigest(folder.id)" #after>
+                            <template #after>
+                                <TriangleAlert
+                                    v-if="hidesProblem(folder.id)"
+                                    class="size-3.5 shrink-0 text-amber-600 dark:text-amber-500"
+                                    :aria-label="
+                                        $t('A feed brings no new articles')
+                                    "
+                                    role="img"
+                                />
                                 <Newspaper
+                                    v-if="hasNewDigest(folder.id)"
                                     class="size-3.5 shrink-0 text-primary"
                                     :aria-label="$t('New briefing')"
                                     role="img"
@@ -301,6 +322,16 @@ async function logOut(): Promise<void> {
                             <template #icon
                                 ><Rss class="size-4 shrink-0"
                             /></template>
+                            <template
+                                v-if="navigation.deliveryProblem(subscription)"
+                                #after
+                            >
+                                <TriangleAlert
+                                    class="size-3.5 shrink-0 text-amber-600 dark:text-amber-500"
+                                    :aria-label="$t('Brings no new articles')"
+                                    role="img"
+                                />
+                            </template>
                         </DrawerLink>
                     </div>
                 </div>
@@ -319,6 +350,16 @@ async function logOut(): Promise<void> {
                     @navigate="emit('navigate')"
                 >
                     <template #icon><Rss class="size-4 shrink-0" /></template>
+                    <template
+                        v-if="navigation.deliveryProblem(subscription)"
+                        #after
+                    >
+                        <TriangleAlert
+                            class="size-3.5 shrink-0 text-amber-600 dark:text-amber-500"
+                            :aria-label="$t('Brings no new articles')"
+                            role="img"
+                        />
+                    </template>
                 </DrawerLink>
 
                 <p

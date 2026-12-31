@@ -18,12 +18,16 @@ import { toast } from 'vue-sonner';
 import { MAX_LINK_LENGTH } from '../lib/share';
 import { offerUndo } from '../lib/undo';
 import { uuid } from '../lib/uuid';
-import { enqueue, UNDO_MS, withdraw } from '../sync/outbox';
+import { enqueue, hasUnsentMarkRead, UNDO_MS, withdraw } from '../sync/outbox';
 import { useNavigationStore } from './navigation';
 import { useSyncStore } from './sync';
 import { IMPORTANT_RELEVANCE, useUiStore } from './ui';
 
 const PAGE_SIZE = 50;
+/** At a gap the device can fill the list itself, so it does not wait long for the server. */
+const GAP_TIMEOUT_MS = 5000;
+/** How long lists then go without the server at a gap. */
+const GAP_RETRY_MS = 60_000;
 
 const FLAG: Record<EntryField, 'is_read' | 'is_starred' | 'is_read_later'> = {
     read: 'is_read',
@@ -101,6 +105,12 @@ export const useEntriesStore = defineStore('entries', () => {
     /** The offline store has newer entries than the top of the list. */
     const hasNewer = ref(false);
     let generation = 0;
+    /** Show what is on the device, even with gaps: the server does not answer. */
+    let skipMissing = false;
+    /** Until then (ms), new lists do not wait for the server either. */
+    let gapsUntil = 0;
+    /** The device holds articles behind the gap where the list went on at the server. */
+    let moreOnDevice = false;
     /** The high-water mark the open list was built from (see markAllRead()). */
     let markWhenOpened: Promise<number | undefined> =
         Promise.resolve(undefined);
@@ -157,6 +167,8 @@ export const useEntriesStore = defineStore('entries', () => {
         failed.value = false;
         hasNewer.value = false;
         loading.value = false;
+        skipMissing = Date.now() < gapsUntil;
+        moreOnDevice = false;
     }
 
     async function loadMore(): Promise<void> {
@@ -194,52 +206,155 @@ export const useEntriesStore = defineStore('entries', () => {
     }
 
     async function loadLocalPage(current: ListScope): Promise<Entry[]> {
+        const opened = generation;
+        const stopAtMissing = sync.online && !skipMissing;
+        let gap = false;
         const last = entries.value.at(-1);
-        const page = await listLocal(current, navigation.feedContext, {
-            after: last,
-            limit: PAGE_SIZE,
+        const options = {
             oldestFirst: ui.order === 'oldest',
             minRelevance: minRelevance(),
+        };
+
+        if (!stopAtMissing) {
+            markWhenOpened = markBeforeGaps(markWhenOpened);
+        }
+
+        const page = await listLocal(current, navigation.feedContext, {
+            ...options,
+            after: last,
+            limit: PAGE_SIZE,
+            onMissing: stopAtMissing ? () => (gap = true) : undefined,
         });
+        const lastSeen = page.at(-1) ?? last;
+        const behindGap = gap
+            ? await listLocal(current, navigation.feedContext, {
+                  ...options,
+                  after: lastSeen,
+                  limit: 1,
+              })
+            : [];
+
+        if (opened !== generation) {
+            return [];
+        }
+
+        moreOnDevice = behindGap.length > 0;
 
         if (page.length < PAGE_SIZE) {
-            // Older entries than the offline store holds exist only on the server.
-            const lastSeen = page.at(-1) ?? last;
+            // Older entries than the offline store holds exist only on the server, as do
+            // those whose content is still being fetched.
             source.value = 'remote';
             remoteCursor.value = lastSeen ? cursorAfter(lastSeen) : null;
             finished.value = !sync.online;
+        } else {
+            source.value = 'local';
         }
 
         return page;
     }
 
-    async function loadRemotePage(current: ListScope): Promise<Entry[]> {
-        if (!sync.online) {
-            finished.value = true;
+    /**
+     * A list that skips articles still being fetched was not built from
+     * everything up to the high-water mark: "mark all as read" must not
+     * reach the ones it does not show.
+     */
+    async function markBeforeGaps(
+        mark: Promise<number | undefined>,
+    ): Promise<number | undefined> {
+        const [known, incomplete] = await Promise.all([
+            mark,
+            getMeta('incomplete'),
+        ]);
 
+        return incomplete === undefined
+            ? known
+            : Math.min(known ?? incomplete.mark, incomplete.mark);
+    }
+
+    async function loadRemotePage(current: ListScope): Promise<Entry[]> {
+        const opened = generation;
+        let failure: unknown = null;
+
+        if (sync.online) {
+            try {
+                const page = await fetchEntries(current, {
+                    cursor: remoteCursor.value,
+                    order: ui.order,
+                    minRelevance: minRelevance(),
+                    timeoutMs: moreOnDevice ? GAP_TIMEOUT_MS : undefined,
+                });
+
+                if (opened !== generation) {
+                    return [];
+                }
+
+                remoteCursor.value = page.next_cursor;
+                finished.value = page.next_cursor === null;
+
+                return await withLocalFlags(page.data, current);
+            } catch (error) {
+                failure = error;
+            }
+        }
+
+        if (opened !== generation) {
             return [];
         }
 
-        const page = await fetchEntries(current, {
-            cursor: remoteCursor.value,
-            order: ui.order,
-            minRelevance: minRelevance(),
-        });
-        remoteCursor.value = page.next_cursor;
-        finished.value = page.next_cursor === null;
+        // Without the server: go on with what the device holds, even with gaps.
+        let rest: Entry[] = [];
 
-        return withLocalFlags(page.data);
+        if (completeLocally(current)) {
+            skipMissing = true;
+            rest = await loadLocalPage(current);
+
+            if (failure !== null && rest.length > 0) {
+                gapsUntil = Date.now() + GAP_RETRY_MS;
+            }
+        }
+
+        if (opened === generation && rest.length === 0) {
+            if (failure !== null) {
+                // "Retry" asks again, also when the connection broke meanwhile.
+                finished.value = false;
+
+                throw failure;
+            }
+
+            finished.value = true;
+        }
+
+        return rest;
     }
 
     /**
      * Server rows with the device's flags where it has the entry: those may
-     * carry changes the server has not received yet.
+     * carry changes the server has not received yet, also those that take an
+     * entry out of the list.
      */
-    async function withLocalFlags(rows: Entry[]): Promise<Entry[]> {
-        const local = await db.entries.bulkGet(rows.map((e) => e.id));
+    async function withLocalFlags(
+        rows: Entry[],
+        current: ListScope,
+    ): Promise<Entry[]> {
+        const local = new Map(
+            (await db.entries.bulkGet(rows.map((e) => e.id)))
+                .filter((e) => e !== undefined)
+                .map((e) => [e.id, e]),
+        );
+        // With "mark all as read" not sent yet, the server still lists everything it
+        // covers: dropping that would load page after page for an empty list.
+        const markUnsent = await hasUnsentMarkRead();
+        const left = (e: Entry) =>
+            (current.view === 'unread' && e.is_read && !markUnsent) ||
+            (current.view === 'starred' && !e.is_starred) ||
+            (current.view === 'later' && !e.is_read_later);
 
-        return rows.map((row, i) => {
-            const stored = local[i];
+        return rows.flatMap((row) => {
+            const stored = local.get(row.id);
+
+            if (stored && left(stored)) {
+                return [];
+            }
 
             return stored
                 ? {
@@ -262,11 +377,17 @@ export const useEntriesStore = defineStore('entries', () => {
             return [];
         }
 
+        const opened = generation;
         const page = await fetchSearch(
             query,
             searchPage.value,
             searchFilters.value,
         );
+
+        if (opened !== generation) {
+            return [];
+        }
+
         searchPage.value++;
         finished.value = page.next_page === null;
 
@@ -281,10 +402,18 @@ export const useEntriesStore = defineStore('entries', () => {
             return;
         }
 
-        const stored = await db.entries.bulkGet(entries.value.map((e) => e.id));
+        const current = generation;
+        const listed = [...entries.value];
+        const stored = await db.entries.bulkGet(listed.map((e) => e.id));
+
+        // Another list was opened meanwhile.
+        if (current !== generation) {
+            return;
+        }
+
         stored.forEach((row, i) => {
             if (row) {
-                Object.assign(entries.value[i], {
+                Object.assign(listed[i], {
                     is_read: row.is_read,
                     is_starred: row.is_starred,
                     is_read_later: row.is_read_later,
@@ -309,6 +438,11 @@ export const useEntriesStore = defineStore('entries', () => {
                 },
             );
             const top = entries.value[0];
+
+            if (current !== generation || top === undefined) {
+                return;
+            }
+
             hasNewer.value =
                 newest !== undefined &&
                 (newest.published_at > top.published_at ||
@@ -644,6 +778,8 @@ export const useEntriesStore = defineStore('entries', () => {
         const changed = new Map<number, string | null>();
         const readPerFeed = new Map<number, number>();
         const late: number[] = [];
+        /** Unread ones the list did not show, per feed. */
+        const remaining = new Map<number, number>();
         let readInMyFeed = 0;
         const openedAs = generation;
         const seqs: number[] = [];
@@ -671,6 +807,15 @@ export const useEntriesStore = defineStore('entries', () => {
                     late.push(e.id);
                 }
             });
+
+            await db.entries
+                .filter((e) => !e.is_read && matchesScope(e, current, context))
+                .each((e) => {
+                    remaining.set(
+                        e.feed_id,
+                        (remaining.get(e.feed_id) ?? 0) + 1,
+                    );
+                });
 
             // Beyond max_id, so one by one.
             for (const id of late) {
@@ -725,6 +870,9 @@ export const useEntriesStore = defineStore('entries', () => {
 
         if (clearsFeeds) {
             navigation.clearUnread(navigation.feedsOfScope(current));
+            remaining.forEach((count, feedId) =>
+                navigation.adjust('unread', count, feedId),
+            );
         } else {
             readPerFeed.forEach((count, feedId) =>
                 navigation.adjust('unread', -count, feedId),
@@ -734,7 +882,8 @@ export const useEntriesStore = defineStore('entries', () => {
         if (cutoff === null && current.saved_search_id !== undefined) {
             navigation.adjustSavedSearches(
                 [current.saved_search_id],
-                -navigation.unreadForSavedSearch(current.saved_search_id),
+                [...remaining.values()].reduce((a, b) => a + b, 0) -
+                    navigation.unreadForSavedSearch(current.saved_search_id),
             );
         }
 

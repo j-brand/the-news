@@ -151,3 +151,34 @@ test('a folder can show a dot instead of its unread count', function () {
         ->assertJsonPath('folders.0.unread_indicator', 'dot');
     expect($foreign->fresh()->unread_indicator)->toBe(UnreadIndicator::Count);
 });
+
+test('the expiry of unread articles can be set per feed and folder', function (?int $hours) {
+    $user = User::factory()->create();
+    $folder = Folder::factory()->for($user)->create(['expire_hours' => 24, 'unread_indicator' => UnreadIndicator::Dot]);
+    $subscription = Subscription::factory()->for($user)->create(['folder_id' => $folder->id, 'title_override' => 'Mein Blog', 'expire_hours' => 24]);
+    $this->actingAs($user);
+
+    $this->patchJson(route('api.v1.subscriptions.update', $subscription->id), ['expire_hours' => $hours])
+        ->assertOk()
+        ->assertJsonPath('data.expire_hours', $hours);
+    $this->patchJson(route('api.v1.folders.update', $folder->id), ['expire_hours' => $hours])
+        ->assertOk()
+        ->assertJsonPath('data.expire_hours', $hours);
+
+    $this->getJson(route('api.v1.bootstrap'))
+        ->assertJsonPath('subscriptions.0.expire_hours', $hours)
+        ->assertJsonPath('subscriptions.0.title', 'Mein Blog')
+        ->assertJsonPath('subscriptions.0.folder_id', $folder->id)
+        ->assertJsonPath('folders.0.expire_hours', $hours)
+        ->assertJsonPath('folders.0.unread_indicator', 'dot');
+})->with(['three days' => 72, 'never' => 0, 'inherited' => null]);
+
+test('only the offered expiry times are accepted', function () {
+    $user = User::factory()->create();
+    $folder = Folder::factory()->for($user)->create();
+    $subscription = Subscription::factory()->for($user)->create();
+    $this->actingAs($user);
+
+    $this->patchJson(route('api.v1.subscriptions.update', $subscription->id), ['expire_hours' => 1])->assertJsonValidationErrors('expire_hours');
+    $this->patchJson(route('api.v1.folders.update', $folder->id), ['expire_hours' => -6])->assertJsonValidationErrors('expire_hours');
+});

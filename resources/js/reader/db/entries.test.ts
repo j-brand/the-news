@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
 import type { EntryState } from '../api/types';
 import { enqueue } from '../sync/outbox';
-import { applyStates, listLocal, prune } from './entries';
+import Dexie from 'dexie';
+import {
+    applyStates,
+    idsWithoutContent,
+    listLocal,
+    prune,
+    storeContent,
+} from './entries';
 import { db } from './schema';
 import type { StoredEntry } from './schema';
 
@@ -141,6 +148,31 @@ describe('applyStates', () => {
         });
     });
 
+    it('keeps changed content readable until it is fetched again', async () => {
+        await db.entries.put(stored(1));
+
+        await applyStates([state(1, { content_rev: 1 })]);
+        // Nothing new the next time, but the fetch is still due.
+        await applyStates([state(1, { content_rev: 1 })]);
+
+        expect(await db.entries.get(1)).toMatchObject({
+            has_content: true,
+            stale: true,
+            content_html: '<p>x</p>',
+        });
+        expect(await idsWithoutContent({ myFeedFeeds: new Set() })).toEqual([
+            1,
+        ]);
+
+        await storeContent([{ ...stored(1), content_html: '<p>neu</p>' }]);
+
+        expect(await db.entries.get(1)).toMatchObject({
+            stale: false,
+            content_html: '<p>neu</p>',
+        });
+        expect(await idsWithoutContent({ myFeedFeeds: new Set() })).toEqual([]);
+    });
+
     it('removes entries the server no longer wants on the device', async () => {
         await db.entries.put(stored(1));
 
@@ -218,5 +250,100 @@ describe('listLocal', () => {
         );
 
         expect(rows.map((e) => e.id)).toEqual([1]);
+    });
+
+    describe('while content is still being fetched', () => {
+        const context = {
+            subscribedFeeds: new Set([1]),
+            feedsOfFolder: () => new Set<number>(),
+            myFeedFeeds: new Set<number>(),
+        };
+        const page = async (
+            options: Partial<Parameters<typeof listLocal>[2]>,
+        ) =>
+            (
+                await listLocal({ view: 'unread' }, context, {
+                    limit: 10,
+                    oldestFirst: false,
+                    onMissing: () => {},
+                    ...options,
+                })
+            ).map((e) => e.id);
+
+        // Newest first: 5 (missing), 4, 3 (read, missing), 2 (missing), 1
+        beforeEach(async () => {
+            await db.entries.bulkPut([
+                stored(1),
+                stored(2, { has_content: false }),
+                stored(3, { has_content: false, is_read: true }),
+                stored(4),
+                stored(5, { has_content: false }),
+            ]);
+        });
+
+        it('ends the page at the first gap', async () => {
+            await db.entries.update(5, { has_content: true });
+
+            expect(await page({})).toEqual([5, 4]);
+        });
+
+        it('does not hide a gap at the top', async () => {
+            expect(await page({})).toEqual([]);
+        });
+
+        it('ends a following page at a gap right away', async () => {
+            expect(await page({ after: stored(4) })).toEqual([]);
+        });
+
+        it('does not start above a gap with the oldest first', async () => {
+            await db.entries.update(1, { has_content: false });
+
+            expect(await page({ oldestFirst: true })).toEqual([]);
+        });
+
+        it('skips gaps when asked for what the device holds', async () => {
+            expect(await page({ onMissing: undefined })).toEqual([4, 1]);
+        });
+    });
+});
+
+describe('idsWithoutContent', () => {
+    it('puts my feed first, then saved articles, each newest first', async () => {
+        const missing = { has_content: false };
+        await db.entries.bulkPut([
+            stored(1, { ...missing, feed_id: 2 }),
+            stored(2, { ...missing, relevance: 2 }),
+            stored(3, { ...missing, relevance: 3 }),
+            stored(4, { ...missing, relevance: 1 }),
+            stored(5, { ...missing, feed_id: 2, is_starred: true }),
+            stored(6, { ...missing, relevance: 3, is_read: true }),
+            stored(7),
+        ]);
+
+        const ids = await idsWithoutContent({ myFeedFeeds: new Set([1]) });
+
+        expect(ids).toEqual([3, 2, 5, 6, 4, 1]);
+    });
+});
+
+describe('schema upgrade', () => {
+    it('takes rows of the previous version as up to date', async () => {
+        db.close();
+        await Dexie.delete('the-news');
+        const old = new Dexie('the-news');
+        old.version(5).stores({
+            entries: 'id, [published_at+id], feed_id',
+            outbox: '++seq',
+            meta: 'key',
+        });
+        await old.table('entries').put(stored(1));
+        old.close();
+
+        await db.open();
+
+        expect(await db.entries.get(1)).toMatchObject({
+            stale: false,
+            has_content: true,
+        });
     });
 });

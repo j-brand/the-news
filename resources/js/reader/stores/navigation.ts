@@ -1,10 +1,17 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { fetchBootstrap } from '../api/client';
-import type { Bootstrap, Digest, ListScope, Subscription } from '../api/types';
+import type {
+    Bootstrap,
+    Digest,
+    FeedDelivery,
+    ListScope,
+    Subscription,
+} from '../api/types';
 import type { FeedContext } from '../db/entries';
 import type { HighlightTerm } from '../lib/highlight';
 import { getMeta, setMeta } from '../db/schema';
+import { useUiStore } from './ui';
 
 /**
  * Folders, subscriptions and counters for the drawer. Persisted in the
@@ -12,6 +19,7 @@ import { getMeta, setMeta } from '../db/schema';
  */
 export const useNavigationStore = defineStore('navigation', () => {
     const bootstrap = ref<Bootstrap | null>(null);
+    const ui = useUiStore();
 
     const loaded = computed(() => bootstrap.value !== null);
     const folders = computed(() => bootstrap.value?.folders ?? []);
@@ -140,6 +148,24 @@ export const useNavigationStore = defineStore('navigation', () => {
     function subscriptionForFeed(feedId: number): Subscription | undefined {
         return subscriptions.value.find((s) => s.feed_id === feedId);
     }
+
+    /** Set when a feed no longer brings articles, unless the notice was hidden. */
+    function deliveryProblem(subscription: Subscription): FeedDelivery | null {
+        const delivery = subscription.delivery;
+
+        return delivery &&
+            delivery.state !== 'ok' &&
+            !ui.isFeedProblemDismissed(subscription.feed_id, delivery)
+            ? delivery
+            : null;
+    }
+
+    /** Hours after which unread articles expire by default (settings); null: never. */
+    const defaultExpiry = computed(() => {
+        const hours = Number(bootstrap.value?.user.settings.expire_hours ?? 0);
+
+        return hours > 0 ? hours : null;
+    });
 
     function unreadForFeed(feedId: number): number {
         return counts.value.unread[feedId] ?? 0;
@@ -412,6 +438,8 @@ export const useNavigationStore = defineStore('navigation', () => {
         adjustMyFeed,
         feedContext,
         subscriptionForFeed,
+        deliveryProblem,
+        defaultExpiry,
         unreadForFeed,
         unreadForFolder,
         totalUnread,
