@@ -13,6 +13,7 @@ use App\Models\Feed;
 use App\Models\User;
 use App\Services\Ai\AiBudget;
 use App\Services\Ai\LanguageModel;
+use App\Services\Cinema\CinemaSettings;
 use App\Support\OperationsStatus;
 use Filament\Widgets\Widget;
 
@@ -69,6 +70,12 @@ class AttentionOverview extends Widget
 
         if ($failed > 0) {
             $notices[] = self::notice('danger', trans_choice(':count job failed in the last 24 hours|:count jobs failed in the last 24 hours', $failed), null, FailedJobResource::getUrl());
+        }
+
+        foreach (app(CinemaSettings::class)->staleSources() as $source) {
+            $notices[] = $source === CinemaSettings::PROGRAM
+                ? self::notice('warning', __('The cinema programme is out of date'), __('The cinema website has not been readable for two days. It may have been rebuilt.'))
+                : self::notice('warning', __('The film releases are out of date'), __('Wikidata has not answered for two days.'));
         }
 
         return $notices;

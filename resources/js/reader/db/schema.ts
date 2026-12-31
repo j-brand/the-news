@@ -1,6 +1,11 @@
 import Dexie from 'dexie';
 import type { EntityTable } from 'dexie';
-import type { Bootstrap, EntryDetail, Mutation } from '../api/types';
+import type {
+    Bootstrap,
+    CinemaSnapshot,
+    EntryDetail,
+    Mutation,
+} from '../api/types';
 
 /**
  * An entry kept for offline reading. Rows arrive in two steps: the sync sends
@@ -27,6 +32,7 @@ export type OutboxItem = {
 /** Values in the `meta` store, by key. */
 export type MetaValues = {
     bootstrap: Bootstrap;
+    cinema: CinemaSnapshot;
     cursor: string | null;
     highWaterMark: number;
     /**

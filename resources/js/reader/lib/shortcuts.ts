@@ -40,6 +40,9 @@ function isTyping(target: EventTarget | null): boolean {
     );
 }
 
+/** Keys that also mean something among films; the others act on articles. */
+const CINEMA_KEYS = ['r', '/', '?', 'g', 'Escape'];
+
 /**
  * Desktop keyboard shortcuts of the reader (see SHORTCUTS).
  */
@@ -51,6 +54,7 @@ export function useReaderShortcuts(): void {
     const ui = useUiStore();
     let goPressedAt = 0;
 
+    const inCinema = () => listRouteName(route) === 'cinema';
     const currentId = () =>
         route.params.entryId !== undefined
             ? Number(route.params.entryId)
@@ -70,7 +74,11 @@ export function useReaderShortcuts(): void {
     }
 
     function closeEntry(): void {
-        const { entryId: _entryId, ...params } = route.params;
+        const {
+            entryId: _entryId,
+            movieId: _movieId,
+            ...params
+        } = route.params;
         void router.push({
             name: listRouteName(route),
             params,
@@ -124,7 +132,9 @@ export function useReaderShortcuts(): void {
                 openEntry(first.id);
             }
         },
-        Escape: () => currentId() !== null && closeEntry(),
+        Escape: () =>
+            (currentId() !== null || route.params.movieId !== undefined) &&
+            closeEntry(),
         m: () => toggle('read'),
         s: () => toggle('starred'),
         b: () => toggle('read_later'),
@@ -142,7 +152,7 @@ export function useReaderShortcuts(): void {
         },
         r: () => {
             void sync.refresh().then(() => {
-                if (entries.scope !== null) {
+                if (entries.scope !== null && !inCinema()) {
                     void entries.open(entries.scope, true);
                 }
             });
@@ -178,6 +188,10 @@ export function useReaderShortcuts(): void {
                 void router.push({ name: 'view', params: { view } });
             }
 
+            return;
+        }
+
+        if (inCinema() && !CINEMA_KEYS.includes(event.key)) {
             return;
         }
 

@@ -121,3 +121,17 @@ test('the menu is grouped, entries about the installation are for admins', funct
     'admin' => [true, ['Feeds', 'Ordner'], ['Allgemein', 'Import und Export', 'Fehlgeschlagene Jobs']],
     'regular user' => [false, ['Feeds', 'Ordner'], ['Allgemein', 'Import und Export']],
 ]);
+
+test('the cinema notifications are only offered with a cinema and can be turned off', function () {
+    Livewire::test(DevicesAndTelegram::class)->assertDontSee('Push-Nachrichten zu gemerkten Filmen');
+
+    config(['thenews.cinema.url' => 'https://kino.example']);
+    Livewire::test(DevicesAndTelegram::class)
+        ->assertSee('Push-Nachrichten zu gemerkten Filmen')
+        ->fillForm(['cinema_weekly_push' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->user->fresh()->cinemaSettings())->toBe(['watched_push' => true, 'weekly_push' => false])
+        ->and($this->user->fresh()->settings['retention_days'])->toBe(100);
+});

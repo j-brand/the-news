@@ -9,6 +9,7 @@ use App\Http\Resources\SubscriptionResource;
 use App\Http\Resources\TagResource;
 use App\Models\Digest;
 use App\Models\User;
+use App\Services\Cinema\CinemaData;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +19,10 @@ use Illuminate\Support\Facades\DB;
  */
 class BootstrapData
 {
-    public function __construct(private readonly UnreadCounter $counter) {}
+    public function __construct(
+        private readonly UnreadCounter $counter,
+        private readonly CinemaData $cinema,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -56,6 +60,8 @@ class BootstrapData
             'push' => [
                 'public_key' => config('webpush.vapid.public_key') ?: null,
             ],
+            // Null: turned off. The films are fetched on their own when `rev` changes.
+            'cinema' => $this->cinema->summary($user),
             'server_time' => now()->toIso8601ZuluString('millisecond'),
         ];
     }

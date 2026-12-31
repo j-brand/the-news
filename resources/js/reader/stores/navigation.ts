@@ -48,6 +48,8 @@ export const useNavigationStore = defineStore('navigation', () => {
               )
             : [];
     });
+    /** Name and state of the cinema section; null when there is none. */
+    const cinema = computed(() => bootstrap.value?.cinema ?? null);
     const pushPublicKey = computed(
         () => bootstrap.value?.push?.public_key ?? null,
     );
@@ -425,6 +427,7 @@ export const useNavigationStore = defineStore('navigation', () => {
         subscriptions,
         counts,
         offlineLimits,
+        cinema,
         pushPublicKey,
         highlightTerms,
         load,

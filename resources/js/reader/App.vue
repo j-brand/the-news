@@ -8,6 +8,7 @@ import AudioPlayer from './components/AudioPlayer.vue';
 import ReaderDrawer from './components/ReaderDrawer.vue';
 import ShortcutsDialog from './components/ShortcutsDialog.vue';
 import { useReaderShortcuts } from './lib/shortcuts';
+import { useCinemaStore } from './stores/cinema';
 import { useEntriesStore } from './stores/entries';
 import { useNavigationStore } from './stores/navigation';
 import { useSyncStore } from './stores/sync';
@@ -15,6 +16,7 @@ import { useUiStore } from './stores/ui';
 
 const navigation = useNavigationStore();
 const entries = useEntriesStore();
+const cinema = useCinemaStore();
 const sync = useSyncStore();
 const ui = useUiStore();
 /** Lists need the subscriptions to filter, so they wait for them. */
@@ -29,7 +31,9 @@ watchEffect(() => {
 
 onMounted(async () => {
     sync.onSynced(() => void entries.refreshAfterSync());
+    sync.onSynced(() => void cinema.refresh());
     await navigation.load().catch(() => {});
+    await cinema.load().catch(() => {});
     ready.value = true;
     await sync.init();
 });

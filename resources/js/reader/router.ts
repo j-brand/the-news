@@ -1,9 +1,11 @@
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { createRouter, createWebHistory } from 'vue-router';
 import type { EntryView as EntryViewName, ListScope } from './api/types';
+import CinemaView from './views/CinemaView.vue';
 import DigestView from './views/DigestView.vue';
 import EntryView from './views/EntryView.vue';
 import ListView from './views/ListView.vue';
+import MovieView from './views/MovieView.vue';
 import SearchView from './views/SearchView.vue';
 import ShareView from './views/ShareView.vue';
 
@@ -51,14 +53,26 @@ export const router = createRouter({
         list('saved', '/r/saved/:savedSearchId(\\d+)'),
         list('tag', '/r/tag/:tagId(\\d+)'),
         list('search', '/r/search', SearchView),
+        {
+            path: '/r/cinema/:tab(releases|program|watched)?',
+            name: 'cinema',
+            component: CinemaView,
+            children: [
+                {
+                    path: 'm/:movieId(\\d+)',
+                    name: 'cinema.movie',
+                    component: MovieView,
+                },
+            ],
+        },
         { path: '/r/share', name: 'share', component: ShareView },
         { path: '/:pathMatch(.*)*', redirect: '/r/mine' },
     ],
 });
 
-/** Name of the list route, also when an article or briefing of it is open. */
+/** Name of the list route, also when an article, briefing or film of it is open. */
 export function listRouteName(route: RouteLocationNormalizedLoaded): string {
-    return String(route.name ?? 'view').replace(/\.(entry|digest)$/, '');
+    return String(route.name ?? 'view').replace(/\.(entry|digest|movie)$/, '');
 }
 
 /** "My feed", feed, folder and saved search lists show only unread entries unless "show read" is on. */

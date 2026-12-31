@@ -6,6 +6,8 @@ use App\Enums\EntryView;
 use App\Jobs\FetchFullTextJob;
 use App\Models\Entry;
 use App\Models\Feed;
+use App\Models\Movie;
+use App\Models\Screening;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\UserEntry;
@@ -40,7 +42,7 @@ class MutationApplier
     public function __construct(private readonly EntryQuery $entries) {}
 
     /**
-     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag'|'entry.feedback'|'link.save', client_ts: string, entry_id?: int, field?: string, value?: bool, feedback?: int|null, tag?: string, tag_id?: int, url?: string, title?: string|null, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
+     * @param  list<array{id: string, type: 'entry.set'|'entries.mark_read'|'entry.tag'|'entry.untag'|'entry.feedback'|'link.save'|'movie.watch', client_ts: string, entry_id?: int, movie_id?: int, field?: string, value?: bool, feedback?: int|null, tag?: string, tag_id?: int, url?: string, title?: string|null, scope?: array{view: string, feed_id?: int|null, folder_id?: int|null, saved_search_id?: int|null, tag_id?: int|null}, max_id?: int, older_than_days?: int|null}>  $mutations
      * @return array{applied: list<string>, skipped: list<string>}
      */
     public function apply(User $user, CarbonImmutable $clientNow, array $mutations): array
@@ -75,6 +77,7 @@ class MutationApplier
                     'entry.untag' => $this->untag($user, $mutation),
                     'entry.feedback' => $this->setFeedback($user, $mutation, $at),
                     'link.save' => $this->saveLink($user, $mutation, $at),
+                    'movie.watch' => $this->watchMovie($user, $mutation, $at),
                 };
 
                 $applied[] = $mutation['id'];
@@ -243,6 +246,43 @@ class MutationApplier
         ])->save();
 
         FetchFullTextJob::queueMissing([$entry->id]);
+    }
+
+    /**
+     * Puts a film on the user's list or takes it off. Last write wins; a film
+     * that no longer exists makes it a no-op.
+     *
+     * @param  array{movie_id?: int, value?: bool}  $mutation
+     */
+    private function watchMovie(User $user, array $mutation, CarbonImmutable $at): void
+    {
+        $movieId = $mutation['movie_id'] ?? 0;
+
+        if (! Movie::query()->whereKey($movieId)->exists()) {
+            return;
+        }
+
+        // Times that are already known are no news.
+        $hasShowtimes = Screening::query()
+            ->where('starts_at', '>', now())
+            ->whereHas('cinemaFilm', fn (Builder $film) => $film->where('movie_id', $movieId))
+            ->exists();
+        $state = [
+            'is_watched' => (bool) ($mutation['value'] ?? false),
+            'changed_at' => Postgres::timestamp($at),
+            'showtimes_notified_at' => $hasShowtimes ? Postgres::timestamp($at) : null,
+            'release_notified_at' => null,
+        ];
+
+        $isNew = DB::table('movie_watches')->insertOrIgnore(['user_id' => $user->id, 'movie_id' => $movieId, ...$state]) > 0;
+
+        if (! $isNew) {
+            DB::table('movie_watches')
+                ->where('user_id', $user->id)
+                ->where('movie_id', $movieId)
+                ->where('changed_at', '<', Postgres::timestamp($at))
+                ->update($state);
+        }
     }
 
     /**

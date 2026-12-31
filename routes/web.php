@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\BootstrapController;
+use App\Http\Controllers\Api\V1\CinemaController;
 use App\Http\Controllers\Api\V1\EntryController;
 use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\MutationController;
@@ -20,6 +21,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // JSON API for the reader; session auth, CSRF via the X-XSRF-TOKEN header.
     Route::prefix('api/v1')->name('api.v1.')->group(function () {
         Route::get('bootstrap', BootstrapController::class)->name('bootstrap');
+        Route::get('cinema', CinemaController::class)->name('cinema');
         Route::get('entries', [EntryController::class, 'index'])->name('entries.index');
         Route::get('entries/{entryId}', [EntryController::class, 'show'])->whereNumber('entryId')->name('entries.show');
         Route::get('entries/{entryId}/duplicates', [EntryController::class, 'duplicates'])->whereNumber('entryId')->name('entries.duplicates');

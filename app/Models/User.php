@@ -176,6 +176,24 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail, Pas
     }
 
     /**
+     * Push notifications of the cinema section, both on by default.
+     *
+     * watched_push: showtimes and releases of the films on the user's list;
+     * weekly_push: what starts on Thursday.
+     *
+     * @return array{watched_push: bool, weekly_push: bool}
+     */
+    public function cinemaSettings(): array
+    {
+        $own = is_array($this->settings['cinema'] ?? null) ? $this->settings['cinema'] : [];
+
+        return [
+            'watched_push' => (bool) ($own['watched_push'] ?? true),
+            'weekly_push' => (bool) ($own['weekly_push'] ?? true),
+        ];
+    }
+
+    /**
      * Subscribed feeds that no longer bring articles, as the reader flags them.
      *
      * @return Collection<int, Feed>

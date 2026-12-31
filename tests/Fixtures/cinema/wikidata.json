@@ -1,0 +1,121 @@
+{
+ "head": {
+  "vars": []
+ },
+ "results": {
+  "bindings": [
+   {
+    "film": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q1"
+    },
+    "date": {
+     "type": "literal",
+     "value": "2027-01-07T00:00:00Z"
+    },
+    "titleDe": {
+     "type": "literal",
+     "value": "Der Leuchtturm"
+    },
+    "titleEn": {
+     "type": "literal",
+     "value": "The Beacon"
+    },
+    "titleOriginal": {
+     "type": "literal",
+     "value": "The Beacon"
+    },
+    "summary": {
+     "type": "literal",
+     "value": "Film von Anna Beispiel (2026)"
+    },
+    "tmdb": {
+     "type": "literal",
+     "value": "1001"
+    },
+    "runtime": {
+     "type": "literal",
+     "value": "121"
+    },
+    "ratings": {
+     "type": "literal",
+     "value": "FSK 12|FSK 16"
+    },
+    "directors": {
+     "type": "literal",
+     "value": "Q20=de=Anna Beispiel|Q20=en=Anna Example|Q11=mul=Bernd Muster"
+    },
+    "actors": {
+     "type": "literal",
+     "value": "Q30=en=Only English"
+    }
+   },
+   {
+    "film": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q2"
+    },
+    "date": {
+     "type": "literal",
+     "value": "2027-01-14T00:00:00Z"
+    },
+    "titleEn": {
+     "type": "literal",
+     "value": "Postponed"
+    },
+    "titleOriginal": {
+     "type": "literal",
+     "value": "Postponed"
+    },
+    "runtime": {
+     "type": "literal",
+     "value": "0"
+    },
+    "tmdb": {
+     "type": "literal",
+     "value": "x/../1"
+    },
+    "directors": {
+     "type": "literal",
+     "value": ""
+    },
+    "actors": {
+     "type": "literal",
+     "value": ""
+    },
+    "ratings": {
+     "type": "literal",
+     "value": ""
+    }
+   },
+   {
+    "film": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q2"
+    },
+    "date": {
+     "type": "literal",
+     "value": "2027-02-11T00:00:00Z"
+    },
+    "titleEn": {
+     "type": "literal",
+     "value": "Postponed"
+    },
+    "titleOriginal": {
+     "type": "literal",
+     "value": "Postponed"
+    }
+   },
+   {
+    "film": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q3"
+    },
+    "date": {
+     "type": "literal",
+     "value": "2027-01-21T00:00:00Z"
+    }
+   }
+  ]
+ }
+}

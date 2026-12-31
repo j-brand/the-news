@@ -9,6 +9,7 @@ use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Ai\LanguageModel;
+use App\Services\Cinema\CinemaSettings;
 use App\Support\OperationsStatus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -124,4 +125,20 @@ test('without an API key the folder table has no switches for Claude', function 
         ->assertTableColumnHidden('ai_enabled')
         ->assertTableColumnHidden('in_my_feed')
         ->assertTableColumnHidden('digest_enabled');
+});
+
+test('a cinema source that has not answered for two days is pointed out', function () {
+    config(['thenews.cinema.url' => 'https://kino.example']);
+    $this->user->forceFill(['is_admin' => true])->save();
+    app(CinemaSettings::class)->markUpdated(CinemaSettings::PROGRAM);
+    app(CinemaSettings::class)->markUpdated(CinemaSettings::RELEASES);
+
+    Livewire::test(AttentionOverview::class)->assertDontSee('veraltet');
+
+    $this->travel(49)->hours();
+    app(CinemaSettings::class)->markUpdated(CinemaSettings::RELEASES);
+
+    Livewire::test(AttentionOverview::class)
+        ->assertSee('Das Kinoprogramm ist veraltet')
+        ->assertDontSee('Die Kinostarts sind veraltet');
 });

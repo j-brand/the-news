@@ -110,6 +110,13 @@ export type Bootstrap = {
     counts: Counts;
     /** Newest briefing per folder from the last day; missing from older servers. */
     digests?: Digest[];
+    /** Null: no cinema configured. The films are fetched when `rev` changes. */
+    cinema?: {
+        rev: string;
+        name: string;
+        timezone: string;
+        updated_at: string | null;
+    } | null;
     push: {
         /** VAPID key for PushManager.subscribe(); null when not configured. */
         public_key: string | null;
@@ -201,12 +208,53 @@ export type ListScope = {
     my_feed?: boolean;
 };
 
+/** A film with its German release and what the user's cinema shows of it. */
+export type Movie = {
+    id: number;
+    title: string;
+    original_title: string | null;
+    /** Y-m-d; the first of the two days below. Null: running, start unknown. */
+    starts_on: string | null;
+    release_date: string | null;
+    /** First day at the cinema, as announced there. */
+    cinema_from: string | null;
+    runtime_min: number | null;
+    fsk: number | null;
+    /** Foreign plain text, paragraphs separated by empty lines. */
+    summary: string | null;
+    directors: string[];
+    cast: string[];
+    /** YouTube ids. */
+    trailers: string[];
+    poster_url: string | null;
+    /** The film's page at the cinema; null: not shown there. */
+    cinema_url: string | null;
+    is_watched: boolean;
+    /** From today on, by start. */
+    screenings: Screening[];
+};
+
+export type Screening = {
+    id: number;
+    starts_at: string;
+    ends_at: string | null;
+    /** "2D", "3D" */
+    format: string | null;
+    /** "OV", "OmU"; null: German. */
+    version: string | null;
+    ticket_url: string | null;
+};
+
+/** `GET /cinema`: all films of the cinema section. */
+export type CinemaSnapshot = { rev: string; movies: Movie[] };
+
 export type Mutation = { id: string; client_ts: string } & (
     | { type: 'entry.set'; entry_id: number; field: EntryField; value: boolean }
     | { type: 'entry.tag'; entry_id: number; tag: string }
     | { type: 'entry.untag'; entry_id: number; tag_id?: number; tag?: string }
     | { type: 'entry.feedback'; entry_id: number; feedback: Feedback | null }
     | { type: 'link.save'; url: string; title?: string }
+    | { type: 'movie.watch'; movie_id: number; value: boolean }
     | {
           type: 'entries.mark_read';
           scope: ListScope;

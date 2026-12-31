@@ -47,10 +47,13 @@ Nicht parallel zu einem Tutor-Deploy und nicht montags 04:00.
   `CACHE_STORE=database`, `SESSION_DRIVER=file`, `SESSION_ENCRYPT=true`, `SESSION_SECURE_COOKIE=true`.
 - Mail über SMTP (smtps/465, gern das Postfach des Tutors). Optional `TELEGRAM_BOT_TOKEN`,
   `YOUTUBE_API_KEY`, `ANTHROPIC_API_KEY` (Claude; Secret, gehört in den Vault). `THENEWS_ALLOW_PRIVATE_HOSTS` nie setzen.
+- Optional, kein Secret: `THENEWS_CINEMA_NAME` und `THENEWS_CINEMA_URL` (Bereich „Kino“; ohne URL aus). Danach
+  einmal `cinema:releases` und `cinema:refresh` ausführen. Ausgehend: Kino-Website, `query.wikidata.org`,
+  `api.kinocheck.com`.
 
 ## Zeitfenster (UTC)
 
-the-news nachts 02:15–02:50, Tutor 03:30–04:30 (montags Sync). Wartung/Neustarts nicht 03:30–04:30.
+the-news nachts 01:40 (Kinostarts) und 02:15–02:50, Tutor 03:30–04:30 (montags Sync). Wartung/Neustarts nicht 03:30–04:30.
 
 ## Netz
 

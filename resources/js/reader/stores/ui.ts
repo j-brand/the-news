@@ -39,6 +39,8 @@ export const useUiStore = defineStore('ui', () => {
     );
     /** In lists: hide articles Claude rated below IMPORTANT_RELEVANCE. */
     const importantOnly = useLocalStorage('reader.importantOnly', false);
+    /** Releases: only films the user's cinema shows. */
+    const cinemaOnly = useLocalStorage('reader.cinemaOnly', false);
     /** Default view of lists; a feed's own view (admin) overrides it. */
     const viewMode = useLocalStorage<ViewMode>('reader.viewMode', 'list');
     /** Cards show only the headline (a little larger), without teaser. */
@@ -121,6 +123,7 @@ export const useUiStore = defineStore('ui', () => {
         showRead,
         order,
         importantOnly,
+        cinemaOnly,
         viewMode,
         cardsHeadlineOnly,
         markReadOnScroll,

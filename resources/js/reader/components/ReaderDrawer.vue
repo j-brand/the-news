@@ -2,6 +2,7 @@
 import {
     Bookmark,
     ChevronRight,
+    Clapperboard,
     FolderPlus,
     Inbox,
     List,
@@ -182,6 +183,16 @@ async function logOut(): Promise<void> {
                 >
                     <template #icon
                         ><Bookmark class="size-4 shrink-0"
+                    /></template>
+                </DrawerLink>
+                <DrawerLink
+                    v-if="navigation.cinema"
+                    :to="{ name: 'cinema' }"
+                    :label="$t('Cinema')"
+                    @navigate="emit('navigate')"
+                >
+                    <template #icon
+                        ><Clapperboard class="size-4 shrink-0"
                     /></template>
                 </DrawerLink>
 

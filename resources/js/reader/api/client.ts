@@ -1,4 +1,5 @@
 import BootstrapController from '@/actions/App/Http/Controllers/Api/V1/BootstrapController';
+import CinemaController from '@/actions/App/Http/Controllers/Api/V1/CinemaController';
 import EntryController from '@/actions/App/Http/Controllers/Api/V1/EntryController';
 import MutationController from '@/actions/App/Http/Controllers/Api/V1/MutationController';
 import FolderController from '@/actions/App/Http/Controllers/Api/V1/FolderController';
@@ -10,6 +11,7 @@ import SyncController from '@/actions/App/Http/Controllers/Api/V1/SyncController
 import { logout } from '@/routes';
 import type {
     Bootstrap,
+    CinemaSnapshot,
     DuplicateLink,
     EntryDetail,
     EntryPage,
@@ -107,6 +109,11 @@ async function errorMessage(response: Response): Promise<string | null> {
 
 export function fetchBootstrap(): Promise<Bootstrap> {
     return request(BootstrapController.url());
+}
+
+/** Releases, programme and the user's list, all at once. */
+export function fetchCinema(): Promise<CinemaSnapshot> {
+    return request(CinemaController.url());
 }
 
 export function fetchEntries(

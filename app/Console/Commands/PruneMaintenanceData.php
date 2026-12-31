@@ -2,13 +2,14 @@
 
 namespace App\Console\Commands;
 
+use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 #[Signature('maintenance:prune')]
-#[Description('Delete old fetch logs, sync bookkeeping, the notification log, AI usage, unused stories and old briefings')]
+#[Description('Delete old fetch logs, sync bookkeeping, the notification log, AI usage, unused stories, old briefings and past films')]
 class PruneMaintenanceData extends Command
 {
     /**
@@ -30,6 +31,7 @@ class PruneMaintenanceData extends Command
                 ->where('last_entry_at', '<', now()->subDays(30))
                 ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('user_entries')->whereColumn('user_entries.story_id', 'stories.id'))
                 ->delete(),
+            ...$this->pruneCinema(),
         ];
 
         foreach ($deleted as $table => $count) {
@@ -37,5 +39,37 @@ class PruneMaintenanceData extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Past screenings (kept a little, they tell what is new at the cinema) and
+     * films that are over and on nobody's list.
+     *
+     * @return array<string, int>
+     */
+    private function pruneCinema(): array
+    {
+        $over = now()->subWeeks(8)->toDateString();
+
+        return [
+            'screenings' => DB::table('screenings')->where('starts_at', '<', now()->subWeeks(8))->delete(),
+            'cinema_films' => DB::table('cinema_films')
+                ->where('created_at', '<', $over)
+                ->where(fn ($query) => $query->whereNull('starts_on')->orWhere('starts_on', '<', $over))
+                ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('screenings')->whereColumn('screenings.cinema_film_id', 'cinema_films.id'))
+                ->whereNotExists(self::watched('cinema_films.movie_id'))
+                ->delete(),
+            'movies' => DB::table('movies')
+                ->where('created_at', '<', $over)
+                ->where(fn ($query) => $query->whereNull('release_date')->orWhere('release_date', '<', $over))
+                ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('cinema_films')->whereColumn('cinema_films.movie_id', 'movies.id'))
+                ->whereNotExists(self::watched('movies.id'))
+                ->delete(),
+        ];
+    }
+
+    private static function watched(string $column): Closure
+    {
+        return fn ($query) => $query->select(DB::raw(1))->from('movie_watches')->where('is_watched', true)->whereColumn('movie_watches.movie_id', $column);
     }
 }

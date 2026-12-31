@@ -91,6 +91,22 @@ return [
         'max_bytes' => 5 * 1024 * 1024,
     ],
 
+    // Cinema: German releases (Wikidata) and the programme of one cinema, read
+    // from its website. Off without a URL. The parser (CinemaPageParser) knows
+    // one website system; another cinema works if its site uses the same.
+    'cinema' => [
+        'name' => env('THENEWS_CINEMA_NAME'),
+        'url' => env('THENEWS_CINEMA_URL'),
+        'timezone' => 'Europe/Berlin',
+        'wikidata_url' => 'https://query.wikidata.org/sparql',
+        'kinocheck_url' => 'https://api.kinocheck.com/movies',
+        // Releases shown: from … days ago to … days ahead.
+        'past_days' => 28,
+        'future_days' => 180,
+        // The administration warns when a source has not answered for this long.
+        'stale_after_hours' => 48,
+    ],
+
     // Claude: groups articles about the same event, rates them against the
     // user's interests and writes digests. Only titles and teasers of folders
     // with AI turned on (plus the interests) are sent to Anthropic. Needs

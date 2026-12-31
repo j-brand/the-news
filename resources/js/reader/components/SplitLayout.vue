@@ -6,11 +6,14 @@ import { useRoute } from 'vue-router';
  * List on the left, article on the right (from lg). On phones the article
  * covers the list, so the list keeps its scroll position.
  */
+defineProps<{ placeholder?: string }>();
+
 const route = useRoute();
 const entryOpen = computed(
     () =>
         route.params.entryId !== undefined ||
-        route.params.digestId !== undefined,
+        route.params.digestId !== undefined ||
+        route.params.movieId !== undefined,
 );
 </script>
 
@@ -37,7 +40,7 @@ const entryOpen = computed(
             v-else
             class="hidden flex-1 items-center justify-center text-sm text-muted-foreground lg:flex"
         >
-            {{ $t('Select an article') }}
+            {{ placeholder ?? $t('Select an article') }}
         </section>
     </div>
 </template>

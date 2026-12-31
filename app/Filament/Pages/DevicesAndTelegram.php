@@ -6,6 +6,7 @@ use App\Enums\NavigationGroup;
 use App\Models\User;
 use App\Notifications\TestNotification;
 use App\Services\Ai\LanguageModel;
+use App\Services\Cinema\CinemaSettings;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -70,6 +71,17 @@ class DevicesAndTelegram extends SettingsPage implements HasTable
                             ->helperText(__('Goes to the devices listed above.')),
                     ])
                     ->visible(app(LanguageModel::class)->available()),
+                Section::make(__('Cinema'))
+                    ->description(__('Goes to the devices listed above.'))
+                    ->schema([
+                        Toggle::make('cinema_watched_push')
+                            ->label(__('Push notifications for films on my list'))
+                            ->helperText(__('When the cinema announces showtimes, and on the day of the release.')),
+                        Toggle::make('cinema_weekly_push')
+                            ->label(__('Weekly push notification with new films'))
+                            ->helperText(__('Wednesdays at 18:00: what starts in the following week.')),
+                    ])
+                    ->visible(app(CinemaSettings::class)->enabled()),
                 Section::make(__('Telegram'))
                     ->key('telegram')
                     ->description(__('Create a bot with @BotFather, put its token into TELEGRAM_BOT_TOKEN, send it a message and enter your chat id here.'))
@@ -92,6 +104,8 @@ class DevicesAndTelegram extends SettingsPage implements HasTable
     {
         return [
             'my_feed_digest_push' => $user->aiSettings()['my_feed_digest_push'],
+            'cinema_watched_push' => $user->cinemaSettings()['watched_push'],
+            'cinema_weekly_push' => $user->cinemaSettings()['weekly_push'],
             'telegram_chat_id' => $user->telegram_chat_id,
         ];
     }
@@ -103,6 +117,14 @@ class DevicesAndTelegram extends SettingsPage implements HasTable
         // Without an API key the section is hidden and not submitted.
         if (array_key_exists('my_feed_digest_push', $data)) {
             self::putAiSettings($user, ['my_feed_digest_push' => (bool) $data['my_feed_digest_push']]);
+        }
+
+        if (array_key_exists('cinema_watched_push', $data)) {
+            self::putSettings($user, ['cinema' => [
+                ...$user->cinemaSettings(),
+                'watched_push' => (bool) $data['cinema_watched_push'],
+                'weekly_push' => (bool) $data['cinema_weekly_push'],
+            ]]);
         }
     }
 
