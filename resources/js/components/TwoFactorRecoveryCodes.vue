@@ -128,8 +128,7 @@ onMounted(async () => {
                         {{ recoveryCodesHint[0]
                         }}<span class="font-bold">{{
                             $t('Regenerate codes')
-                        }}</span
-                        >{{ recoveryCodesHint[1] }}
+                        }}</span>{{ recoveryCodesHint[1] }}
                     </p>
                 </div>
             </div>

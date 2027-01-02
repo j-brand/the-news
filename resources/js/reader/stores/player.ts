@@ -153,9 +153,9 @@ export const usePlayerStore = defineStore('player', () => {
             loading.value = false;
 
             // Interrupted by pause() or a new source: nothing went wrong.
-            if (
-                !(error instanceof DOMException && error.name === 'AbortError')
-            ) {
+            if (!(
+                error instanceof DOMException && error.name === 'AbortError'
+            )) {
                 toast.error(trans('The episode could not be played.'), {
                     id: 'player-error',
                 });
