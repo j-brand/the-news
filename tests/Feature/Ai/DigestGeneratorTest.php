@@ -15,6 +15,7 @@ use App\Services\Ai\AiException;
 use App\Services\Ai\AiResult;
 use App\Services\Ai\DigestGenerator;
 use App\Services\Ai\LanguageModel;
+use App\Services\Images\ImageProxy;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -181,6 +182,28 @@ test('the reader gets the newest briefing with content per folder', function () 
         ->assertJsonPath('digests.0.items.0.sources', [
             ['entry_id' => $source->entry_id, 'feed_id' => $this->feed->id, 'title' => 'Quelle'],
         ]);
+});
+
+test('a point of a briefing has the pictures of its articles, none shown twice', function () {
+    $entryWith = fn (?string $image): int => deliver($this->user, $this->feed, ['thumbnail_url' => $image])->entry_id;
+    $shared = $entryWith('https://img.example.com/shared.jpg');
+    $withoutPicture = $entryWith(null);
+    $unusable = $entryWith('data:image/png;base64,AAAA');
+    $others = array_map(fn (int $n): int => $entryWith("https://img.example.com/{$n}.jpg"), [1, 2, 3, 4]);
+    $item = fn (array $entryIds): array => ['headline' => 'Lage', 'text' => 'Text.', 'entry_ids' => $entryIds];
+    Digest::query()->create([
+        'user_id' => $this->user->id, 'folder_id' => $this->folder->id, 'period_start' => now()->subDay(), 'period_end' => now(),
+        'items' => [$item([$withoutPicture, $shared, $others[0]]), $item([$shared, ...$others]), $item([$shared]), $item([$withoutPicture, $unusable])],
+    ]);
+    $proxied = fn (string $name): string => app(ImageProxy::class)->url("https://img.example.com/{$name}.jpg");
+
+    $this->actingAs($this->user)
+        ->getJson(route('api.v1.bootstrap'))
+        ->assertOk()
+        ->assertJsonPath('digests.0.items.0.images', [$proxied('shared'), $proxied('1')])
+        ->assertJsonPath('digests.0.items.1.images', [$proxied('1'), $proxied('2'), $proxied('3')])
+        ->assertJsonPath('digests.0.items.2.images', [])
+        ->assertJsonPath('digests.0.items.3.images', []);
 });
 
 test('the briefing of my feed covers rated articles of all folders in it', function () {

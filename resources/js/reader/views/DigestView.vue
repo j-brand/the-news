@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import DigestImage from '../components/DigestImage.vue';
 import DigestSources from '../components/DigestSources.vue';
 import { formatLong } from '../lib/time';
 import { listRouteName } from '../router';
@@ -144,9 +145,10 @@ function done(): void {
 
                 <section
                     v-for="(item, i) in digest.items"
-                    :key="i"
+                    :key="`${digest.id}-${i}`"
                     class="mt-8"
                 >
+                    <DigestImage :urls="item.images ?? []" class="mb-3" />
                     <h2 class="text-lg leading-snug font-semibold">
                         {{ item.headline }}
                     </h2>

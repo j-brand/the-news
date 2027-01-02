@@ -93,12 +93,12 @@ class BootstrapData
             return $digests;
         }
 
-        // Feed and title of each source, for links by feed name; purged articles drop out.
+        // Feed, title and picture of each source, for links by feed name; purged articles drop out.
         $sources = DB::table('user_entries')
             ->join('entries', 'entries.id', '=', 'user_entries.entry_id')
             ->where('user_entries.user_id', $user->id)
             ->whereIn('user_entries.entry_id', $digests->flatMap(fn (Digest $digest): array => array_merge(...array_column($digest->items, 'entry_ids') ?: [[]]))->unique()->values())
-            ->get(['user_entries.entry_id', 'user_entries.feed_id', 'entries.title'])
+            ->get(['user_entries.entry_id', 'user_entries.feed_id', 'entries.title', 'entries.thumbnail_url'])
             ->keyBy('entry_id');
 
         return $digests->each(fn (Digest $digest) => $digest->setRelation('sources', $sources));

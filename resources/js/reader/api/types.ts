@@ -87,6 +87,8 @@ export type Digest = {
         entry_ids: number[];
         /** Missing in bootstraps stored before sources were sent. */
         sources?: DigestSource[];
+        /** Pictures of the articles, best first; missing in older bootstraps. */
+        images?: string[];
     }[];
 };
 
